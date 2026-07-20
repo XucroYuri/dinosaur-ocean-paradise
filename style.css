@@ -1,0 +1,339 @@
+/* ============ 基础 ============ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "PingFang SC", "Heiti SC", "Hiragino Sans GB", "Microsoft YaHei",
+               "Helvetica Neue", Arial, sans-serif;
+  background: #001a33;
+  color: #fff;
+}
+
+:root {
+  --c-deep: #0a3d62;
+  --c-mid: #3c9d9b;
+  --c-shallow: #7bd5e6;
+  --c-coral: #ff7f50;
+  --c-pink: #ff9ff3;
+  --c-yellow: #feca57;
+  --c-purple: #a55eea;
+  --c-green: #26de81;
+  --btn-shadow: 0 6px 0 rgba(0, 0, 0, 0.25);
+  --btn-press: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hidden { display: none !important; }
+
+/* ============ 加载页 ============ */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: linear-gradient(180deg, #0a3d62 0%, #001a33 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  transition: opacity 0.5s;
+}
+.loading.done { opacity: 0; pointer-events: none; }
+.loading-dino {
+  font-size: 6rem;
+  animation: bob 1s ease-in-out infinite;
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  50% { transform: translateY(-20px) rotate(5deg); }
+}
+
+/* ============ 主菜单 ============ */
+.menu-screen {
+  background: linear-gradient(180deg,
+    #7bd5e6 0%,
+    #3c9d9b 35%,
+    #0a3d62 75%,
+    #001a33 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  overflow: hidden;
+}
+
+.title {
+  font-size: clamp(2.5rem, 8vw, 5rem);
+  font-weight: 900;
+  color: #fff;
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.6),
+    4px 4px 0 var(--c-coral),
+    8px 8px 0 rgba(0, 0, 0, 0.2);
+  letter-spacing: 0.05em;
+  margin-bottom: 0.3rem;
+  animation: title-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 2;
+}
+@keyframes title-pop {
+  0% { transform: scale(0) rotate(-10deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+.subtitle {
+  font-size: clamp(1rem, 3vw, 1.8rem);
+  color: var(--c-yellow);
+  margin-bottom: 2rem;
+  z-index: 2;
+  font-weight: 700;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1.2rem;
+  width: 100%;
+  max-width: 800px;
+  z-index: 2;
+}
+
+.menu-btn {
+  background: linear-gradient(180deg, var(--btn-light), var(--btn-dark));
+  border: 4px solid #fff;
+  border-radius: 28px;
+  padding: 1.2rem 0.5rem;
+  cursor: pointer;
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 800;
+  box-shadow: var(--btn-shadow);
+  transition: transform 0.1s, box-shadow 0.1s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 130px;
+  justify-content: center;
+}
+.menu-btn:hover { transform: translateY(-3px); }
+.menu-btn:active {
+  transform: translateY(4px);
+  box-shadow: var(--btn-press);
+}
+.menu-btn .icon {
+  font-size: 3rem;
+  display: block;
+  line-height: 1;
+}
+.menu-btn .icon.bounce { animation: icon-bounce 1.5s ease-in-out infinite; }
+@keyframes icon-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.05); }
+}
+
+/* 音量控制面板（简化：只有两个大开关，去掉滑块） */
+.volume-panel {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(0, 0, 0, 0.45);
+  border: 3px solid #fff;
+  border-radius: 20px;
+  padding: 0.5rem;
+  z-index: 10;
+  backdrop-filter: blur(4px);
+  display: flex;
+  gap: 0.5rem;
+}
+.vol-toggle {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--c-purple);
+  color: #fff;
+  font-size: 2rem;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0,0,0,0.25);
+  transition: transform 0.1s, opacity 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vol-toggle:active { transform: scale(0.92); }
+.vol-toggle.off { opacity: 0.4; filter: grayscale(0.6); }
+
+/* 恐龙叫声按钮（游戏内浮动） */
+.roar-btn {
+  position: absolute;
+  top: 50%;
+  right: 2rem;
+  transform: translateY(-50%);
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 5px solid #fff;
+  background: linear-gradient(180deg, var(--c-pink), var(--c-coral));
+  color: #fff;
+  font-size: 2.4rem;
+  cursor: pointer;
+  box-shadow: var(--btn-shadow);
+  z-index: 10;
+  animation: roar-pulse 1.5s ease-in-out infinite;
+}
+.roar-btn:active { transform: translateY(-50%) scale(0.92); }
+@keyframes roar-pulse {
+  0%, 100% { transform: translateY(-50%) scale(1); }
+  50% { transform: translateY(-50%) scale(1.08); }
+}
+
+/* ============ 气泡背景装饰 ============ */
+.bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.bubbles span {
+  position: absolute;
+  bottom: -50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%,
+    rgba(255,255,255,0.8), rgba(255,255,255,0.1));
+  border: 1px solid rgba(255,255,255,0.3);
+  animation: rise linear infinite;
+}
+@keyframes rise {
+  0% { transform: translateY(0) translateX(0); opacity: 0; }
+  10% { opacity: 0.8; }
+  90% { opacity: 0.6; }
+  100% { transform: translateY(-110vh) translateX(40px); opacity: 0; }
+}
+
+/* ============ 游戏屏幕 ============ */
+.game-screen {
+  background: #001a33;
+}
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation; /* 禁止双击缩放，幼儿乱点不触发浏览器手势 */
+}
+
+/* 返回按钮（二次确认状态会抖动变色） */
+.home-btn {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: var(--c-coral);
+  color: #fff;
+  font-size: 2rem;
+  cursor: pointer;
+  box-shadow: var(--btn-shadow);
+  z-index: 10;
+  transition: transform 0.1s, background 0.2s;
+}
+.home-btn:active { transform: scale(0.92); }
+.home-btn.confirm {
+  background: var(--c-yellow);
+  animation: home-shake 0.4s ease-in-out infinite;
+}
+@keyframes home-shake {
+  0%, 100% { transform: translateX(0) scale(1.1); }
+  25% { transform: translateX(-4px) scale(1.1); }
+  75% { transform: translateX(4px) scale(1.1); }
+}
+
+/* 提示文字 */
+.hint {
+  position: absolute;
+  top: 1.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  padding: 0.7rem 1.5rem;
+  border-radius: 30px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  border: 3px solid #fff;
+  z-index: 10;
+  text-align: center;
+  max-width: 80%;
+  pointer-events: none;
+}
+.hint.pop { animation: hint-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes hint-pop {
+  0% { transform: translateX(-50%) scale(0.5); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+/* emoji 爆发效果 */
+.emoji-burst {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 5rem;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+}
+.emoji-burst.show {
+  animation: burst 1.2s ease-out;
+}
+@keyframes burst {
+  0% { transform: translateX(-50%) scale(0); opacity: 0; }
+  30% { transform: translateX(-50%) scale(1.4); opacity: 1; }
+  70% { transform: translateX(-50%) scale(1.2); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1) translateY(-50px); opacity: 0; }
+}
+
+/* 大动作按钮（开始/停 等） */
+.action-btn {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 200px;
+  min-height: 80px;
+  padding: 0 2rem;
+  border-radius: 50px;
+  border: 5px solid #fff;
+  background: linear-gradient(180deg, var(--c-yellow), var(--c-coral));
+  color: #fff;
+  font-size: 2rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: var(--btn-shadow);
+  z-index: 10;
+  text-shadow: 2px 2px 0 rgba(0,0,0,0.3);
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+.action-btn:active {
+  transform: translateX(-50%) translateY(4px);
+  box-shadow: var(--btn-press);
+}

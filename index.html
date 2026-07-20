@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" href="favicon.svg" />
+  <title>恐龙海底乐园 🐚 Dinosaur Ocean Paradise</title>
+  <meta name="description" content="恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏。5 个小游戏、语音引导、幼儿无障碍设计。A 3D underwater dinosaur hide-and-seek game for toddlers, built with three.js." />
+  <meta name="keywords" content="恐龙,游戏,儿童,幼儿,three.js,捉迷藏,海底,dinosaur,kids,toddler,game,hide and seek" />
+  <meta name="author" content="XucroYuri & 然然" />
+  <meta name="theme-color" content="#0a3d62" />
+
+  <!-- Open Graph / 社交分享 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="恐龙海底乐园 Dinosaur Ocean Paradise" />
+  <meta property="og:description" content="给 3-4 岁小朋友的 3D 海底恐龙游戏，然然用 vibe coding 和爸爸一起做。5 个小游戏、语音引导、幼儿无障碍设计。" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="恐龙海底乐园 Dinosaur Ocean Paradise" />
+  <meta name="twitter:description" content="给 3-4 岁小朋友的 3D 海底恐龙游戏，幼儿无障碍设计。" />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 主菜单（绘本封面） -->
+  <div id="menu" class="screen menu-screen">
+    <div class="bubbles" id="menuBubbles"></div>
+    <h1 class="title">恐龙海底乐园</h1>
+    <p class="subtitle">🐚 然然的小游戏 🐚</p>
+    <div class="menu-grid" id="menuGrid">
+      <!-- 按钮由 main.js 注入 -->
+    </div>
+    <!-- 音量控制（简化为开关，孩子无法调到0静音） -->
+    <div class="volume-panel" id="volumePanel">
+      <button class="vol-toggle" id="musicOnBtn" title="背景音乐">🎵</button>
+      <button class="vol-toggle" id="sfxOnBtn" title="音效">🔊</button>
+    </div>
+  </div>
+
+  <!-- 游戏屏幕（3D 画布 + HUD） -->
+  <div id="game" class="screen game-screen hidden">
+    <canvas id="canvas"></canvas>
+    <button class="home-btn" id="homeBtn" title="回主页">🏠</button>
+    <div class="hint" id="hint"></div>
+    <div class="emoji-burst" id="emojiBurst"></div>
+    <button class="action-btn hidden" id="actionBtn"></button>
+    <button class="roar-btn hidden" id="roarBtn" title="听恐龙叫">🦕</button>
+  </div>
+
+  <!-- 加载提示 -->
+  <div id="loading" class="loading">
+    <div class="loading-dino">🦕</div>
+    <p>恐龙们正在准备…</p>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

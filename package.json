@@ -1,0 +1,36 @@
+{
+  "name": "dinosaur-ocean-paradise",
+  "version": "1.0.0",
+  "description": "恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏，幼儿无障碍设计",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8765",
+    "serve": "python3 -m http.server 8765"
+  },
+  "keywords": [
+    "three-js",
+    "game",
+    "kids",
+    "toddler",
+    "dinosaur",
+    "underwater",
+    "hide-and-seek",
+    "webaudio",
+    "accessibility",
+    "vibe-coding"
+  ],
+  "author": "XucroYuri",
+  "license": "MIT",
+  "homepage": "https://github.com/XucroYuri/dinosaur-ocean-paradise",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XucroYuri/dinosaur-ocean-paradise.git"
+  },
+  "dependencies": {
+    "three": "^0.160.0"
+  },
+  "comments": {
+    "note": "three.js 已本地化到 vendor/ 目录，无需 npm install。dependencies 字段仅作版本声明。",
+    "run": "执行 npm start 后浏览器打开 http://localhost:8765"
+  }
+}
