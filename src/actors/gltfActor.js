@@ -37,9 +37,34 @@ export class GltfActor extends Actor {
     try {
       const gltf = await this._loadWithTimeout(this.url, 8000);
       this.modelRoot = gltf.scene;
+      // 重置变换，确保从干净状态算包围盒
+      this.modelRoot.position.set(0, 0, 0);
+      this.modelRoot.scale.set(1, 1, 1);
+      this.modelRoot.updateMatrixWorld(true);
 
-      // 自动缩放到统一大小（高度约 2 单位）
-      const box = new THREE.Box3().setFromObject(this.modelRoot);
+      // 自动缩放到统一大小（高度约 2.2 单位）
+      // 关键：SkinnedMesh 的 geometry.boundingBox 是 bind-pose，正确反映模型真实尺寸
+      // 但不能用 setFromObject（会包含骨骼 Armature 节点的污染 boundingBox）
+      // 也不用 mesh.matrixWorld（SkinnedMesh 的 worldMatrix 含骨骼累积变形）
+      // 正确做法：只取 SkinnedMesh/Mesh 的 geometry.boundingBox，乘以 mesh 的"局部" position（不含骨骼）
+      const box = new THREE.Box3();
+      let hasMesh = false;
+      this.modelRoot.traverse((child) => {
+        if (child.isMesh && child.geometry) {
+          if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+          if (child.geometry.boundingBox) {
+            // 用 mesh 的局部位置（不通过 matrixWorld，避免骨骼污染）
+            const meshBox = child.geometry.boundingBox.clone();
+            // 只加 mesh 自身的 position（局部偏移），忽略骨骼变形
+            meshBox.translate(child.position);
+            box.union(meshBox);
+            hasMesh = true;
+          }
+        }
+      });
+      if (!hasMesh) {
+        box.setFromObject(this.modelRoot);
+      }
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z) || 1;
