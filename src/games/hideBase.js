@@ -1,10 +1,12 @@
 // 捉迷藏基类：通用游戏机制，子类只需提供场景和藏身处
-// 使用 Actor 抽象层（支持 GLB 模型和几何体回退）
+// 使用 Actor 抽象层（全部为 Three.js 程序化模型）
 
 import * as THREE from "../../vendor/three.module.js";
 import { mat, freshMat, geo, mesh } from "../engine.js";
 import { createDino } from "../actors/factory.js";
-import { shuffle, pick, rand, randInt, Tweens, ease } from "../util.js";
+import { shuffle, pick, rand, randInt, Tweens, ease, vibrate } from "../util.js";
+import { burstParticles } from "../fx/particles.js";
+import { BubbleField } from "../fx/bubbles.js";
 
 // 可选的恐龙类型（每局随机一只）
 const DINO_TYPES = ["triceratops", "pteranodon", "plesiosaurus"];
@@ -54,6 +56,18 @@ export class HideBaseGame {
 
     // 环境
     this.hidingSpots = this.buildEnvironment() || [];
+
+    // 全局水下气泡，让海底更有生命力
+    this.bubbles = new BubbleField(scene, {
+      count: 26,
+      area: [14, 8, 12],
+      yMin: 0.2,
+      yMax: 8.5,
+      speed: 0.75,
+      size: 0.09,
+      opacity: 0.3,
+    });
+    this.engine.addUpdatable(this.bubbles);
 
     // 挂载视觉引导（手指指针）
     if (this.guide) this.guide.attach(scene, this.engine);
@@ -221,17 +235,41 @@ export class HideBaseGame {
 
   _onCorrect(spot) {
     this.state = "found";
-    // 找到后隐藏手指/发光提示
     if (this.guide) {
       this.guide.hide();
       this.guide.stopPulse();
     }
-    // 增强音乐反馈：短暂静音→欢呼→升调恢复
     this.audio.cheerBurst();
     this.ui.burstEmoji("🎉");
     this.ui.setHint("找到了！🎉", "found");
+    vibrate([30, 40, 60]);
 
-    // 恐龙蹦出来
+    // 贴纸激励：第一次找到时获得新贴纸
+    if (this.progress && this.gameId && this.progress.unlock(this.gameId)) {
+      this.ui.showStickerToast && this.ui.showStickerToast(this.gameId);
+    }
+
+    const pos = spot.position || [0, 0, 0];
+    burstParticles(this.scene, {
+      position: { x: pos[0], y: pos[1] + 2, z: pos[2] },
+      count: 40,
+      color: 0xffd700,
+      speed: 4,
+      spread: 1.5,
+      size: 0.25,
+      lifetime: 1.2,
+      gravity: 1.0,
+    });
+    burstParticles(this.scene, {
+      position: { x: pos[0], y: pos[1] + 1, z: pos[2] },
+      count: 20,
+      color: 0xff6b6b,
+      speed: 3,
+      spread: 1.0,
+      size: 0.15,
+      lifetime: 0.8,
+      gravity: 0.5,
+    });
     const dino = this.dino;
     const [x, y, z] = spot.position;
     dino.setVisible(true);
@@ -257,8 +295,21 @@ export class HideBaseGame {
     this.audio.wrong();
     this.ui.burstEmoji("❌");
     this.ui.setHint("这里没有～", "wrong");
+    vibrate(60);
 
-    // 藏身处摇晃（幅度加大）+ ❌ 反馈
+    this.engine.triggerShake(0.15, 0.2);
+
+    const pos = spot.position || [0, 0, 0];
+    burstParticles(this.scene, {
+      position: { x: pos[0], y: pos[1] + 1, z: pos[2] },
+      count: 12,
+      color: 0xe74c3c,
+      speed: 2,
+      spread: 0.8,
+      size: 0.12,
+      lifetime: 0.6,
+      gravity: 2,
+    });
     const grp = spot.group;
     const startX = grp.position.x;
     this.tweens.add({
@@ -287,19 +338,27 @@ export class HideBaseGame {
     }
   }
 
-  // 正确藏身处持续发光跳动（不再限 3 次，直到点中）
   _startPulseCorrect() {
     if (!this.guide) {
-      // 无 guide 时用旧的冒泡方式（兼容）
       this._legacyHint();
       return;
     }
     const spot = this.correctSpot;
     this.guide.pulseTarget(spot.group);
-    // 手指悬停在正确位置上方（提示方向，但不直接戳中）
     const pos = spot.group.position;
     this.guide.pointTo({ x: pos.x, y: spot.position[1], z: pos.z }, { offset: 3 });
     this.audio.bubble();
+
+    burstParticles(this.scene, {
+      position: { x: pos.x, y: spot.position[1] + 1.5, z: pos.z },
+      count: 8,
+      color: 0x00d2ff,
+      speed: 1.5,
+      spread: 0.5,
+      size: 0.1,
+      lifetime: 0.8,
+      gravity: -0.3,
+    });
   }
 
   // 手指直接指向正确藏身处（最后兜底）
@@ -350,6 +409,10 @@ export class HideBaseGame {
 
   dispose() {
     this.canvas.removeEventListener("pointerdown", this._clickHandler);
+    if (this.bubbles) {
+      this.bubbles.dispose();
+      this.bubbles = null;
+    }
     this.tweens.clear();
     this.ui.hideActionBtn();
     this.ui.hideRoarBtn();

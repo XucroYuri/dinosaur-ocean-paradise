@@ -6,7 +6,9 @@ import { mat, freshMat, geo, mesh } from "../engine.js";
 import { Triceratops } from "../dinos/triceratops.js";
 import { Pteranodon } from "../dinos/pteranodon.js";
 import { Baolong } from "../dinos/baolong.js";
-import { Tweens, ease, rand, pick, TAU } from "../util.js";
+import { Tweens, ease, rand, pick, TAU, vibrate } from "../util.js";
+import { burstParticles } from "../fx/particles.js";
+import { BubbleField } from "../fx/bubbles.js";
 
 const DINO_CLASSES = [Triceratops, Pteranodon, Baolong];
 
@@ -52,6 +54,18 @@ export class SpinDizzyGame {
     this.dino.group.position.set(0, 0, 0);
     this.scene.add(this.dino.group);
 
+    // 全局水下气泡
+    this.bubbles = new BubbleField(scene, {
+      count: 20,
+      area: [10, 6, 8],
+      yMin: 0.2,
+      yMax: 6.5,
+      speed: 0.8,
+      size: 0.1,
+      opacity: 0.3,
+    });
+    this.engine.addUpdatable(this.bubbles);
+
     this.engine.addUpdatable(this);
 
     // 倒地时点恐龙可以逗它笑（增加互动）
@@ -77,10 +91,21 @@ export class SpinDizzyGame {
     this.state = "spinning";
     this.spinSpeed = 4;
     this.ui.setHint("转得好快！😄", "spinStart");
+    vibrate(30);
     this.audio.boing();
-    // 按钮变成"停！"（纯图标，不依赖识字）
     this.ui.showActionBtn("🛑 停！", () => this._stopSpin());
     this.ui.speak("spinStop");
+
+    burstParticles(this.scene, {
+      position: { x: 0, y: 1.5, z: 0 },
+      count: 20,
+      color: 0x48dbfb,
+      speed: 4,
+      spread: 1,
+      size: 0.15,
+      lifetime: 0.8,
+      gravity: 0.3,
+    });
   }
 
   _stopSpin() {
@@ -103,8 +128,19 @@ export class SpinDizzyGame {
   _goDizzy() {
     this.state = "dizzy";
     this.ui.setHint("呜…好晕呀…😵 点点恐龙！", "dizzy");
+    vibrate(30);
     this.audio.dizzy();
-    // 晕乎乎左右摇晃（缩短到 1.2 秒）
+
+    burstParticles(this.scene, {
+      position: { x: 0, y: 2, z: 0 },
+      count: 16,
+      color: 0xfeca57,
+      speed: 2.5,
+      spread: 1.2,
+      size: 0.12,
+      lifetime: 1.0,
+      gravity: -0.5,
+    });
     const dino = this.dino;
     this.tweens.add({
       duration: 1.2,
@@ -120,6 +156,7 @@ export class SpinDizzyGame {
   _fallDown() {
     this.state = "down";
     this.ui.setHint("哎呀摔倒啦！点点它～😆", "fellDown");
+    vibrate(40);
     this.audio.wrong();
     this.ui.burstEmoji("💫");
     const dino = this.dino;
@@ -148,8 +185,23 @@ export class SpinDizzyGame {
 
   _getUp() {
     this.state = "idle";
+    if (this.progress && this.gameId && this.progress.unlock(this.gameId)) {
+      this.ui.showStickerToast && this.ui.showStickerToast(this.gameId);
+    }
     this.ui.setHint("爬起来啦！再转一次？😊", "getUp");
     this.audio.cheer();
+
+    burstParticles(this.scene, {
+      position: { x: 0, y: 1, z: 0 },
+      count: 30,
+      color: 0x26de81,
+      speed: 4,
+      spread: 1.5,
+      size: 0.2,
+      lifetime: 1.0,
+      gravity: 0.8,
+    });
+
     const dino = this.dino;
     dino.setMouth(0);
     const startRot = dino.group.rotation.z;
@@ -187,6 +239,10 @@ export class SpinDizzyGame {
 
   dispose() {
     if (this._canvasClick) this.engine.canvas.removeEventListener("pointerdown", this._canvasClick);
+    if (this.bubbles) {
+      this.bubbles.dispose();
+      this.bubbles = null;
+    }
     this.audio.setTempo(1);
     this.tweens.clear();
     this.ui.hideActionBtn();

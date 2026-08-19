@@ -33,6 +33,7 @@ class VoiceEngine {
         goHome: "要回家吗？",
         loading: "等一下哦，恐龙们马上来。",
         clickHere: "点这里！",
+        newSticker: "新贴纸！好棒！",
         menuRoar: { triceratops: "哞～", pteranodon: "嘎～", plesiosaurus: "呜～" },
       },
       "en": {
@@ -52,6 +53,7 @@ class VoiceEngine {
         goHome: "Go home?",
         loading: "Wait a moment!",
         clickHere: "Here!",
+        newSticker: "New sticker! Yay!",
         menuRoar: { triceratops: "Moo!", pteranodon: "Screech!", plesiosaurus: "Ooh!" },
       },
     };

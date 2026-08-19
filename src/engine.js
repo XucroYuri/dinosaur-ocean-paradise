@@ -1,6 +1,5 @@
-// three.js 引擎封装：场景、相机、光照、渲染循环
-
 import * as THREE from "../vendor/three.module.js";
+import { updateAllParticles, clearAllParticles } from "./fx/particles.js";
 
 export class Engine {
   constructor(canvas) {
@@ -9,20 +8,51 @@ export class Engine {
       canvas,
       antialias: true,
       alpha: false,
+      powerPreference: "high-performance",
+      stencil: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
 
     this.scene = null;
     this.camera = null;
 
     this.clock = new THREE.Clock();
-    this.updatables = []; // 每帧调用 update(dt) 的对象
+    this.updatables = [];
     this.running = false;
     this._loop = this._loop.bind(this);
 
+    this._shakeOffset = new THREE.Vector3();
+    this._shakeIntensity = 0;
+    this._shakeDuration = 0;
+    this._shakeElapsed = 0;
+
     window.addEventListener("resize", () => this.onResize());
+  }
+
+  triggerShake(intensity = 0.3, duration = 0.3) {
+    this._shakeIntensity = intensity;
+    this._shakeDuration = duration;
+    this._shakeElapsed = 0;
+  }
+
+  _updateShake(dt) {
+    if (this._shakeElapsed >= this._shakeDuration || this._shakeIntensity === 0) {
+      this._shakeOffset.set(0, 0, 0);
+      return;
+    }
+    this._shakeElapsed += dt;
+    const decay = 1 - this._shakeElapsed / this._shakeDuration;
+    const i = this._shakeIntensity * decay;
+    this._shakeOffset.set(
+      (Math.random() - 0.5) * i * 2,
+      (Math.random() - 0.5) * i * 2,
+      (Math.random() - 0.5) * i * 2,
+    );
   }
 
   onResize() {
@@ -32,7 +62,6 @@ export class Engine {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  // 创建一个新的场景（切换游戏时调用）
   newScene({ bg = 0x0a3d62, fog = null, cameraPos = [0, 3, 12], fov = 50 } = {}) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(bg);
@@ -48,6 +77,9 @@ export class Engine {
     this.camera.position.set(...cameraPos);
     this.camera.lookAt(0, 0, 0);
     this.updatables = [];
+    this._cleanCamPos = new THREE.Vector3(...cameraPos);
+    this._shakeOffset.set(0, 0, 0);
+    this._shakeIntensity = 0;
     return { scene: this.scene, camera: this.camera };
   }
 
@@ -64,19 +96,31 @@ export class Engine {
     this.updatables = [];
   }
 
-  // 清空当前场景
   clearScene() {
     if (!this.scene) return;
     this.scene.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      // 共享缓存资源由全局工厂统一管理，切场景时不能销毁
+      if (obj.geometry && !obj.geometry.userData._cached && !obj.geometry.userData._disposed) {
+        obj.geometry.dispose();
+        obj.geometry.userData._disposed = true;
+      }
       if (obj.material) {
-        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-        else obj.material.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !m.userData._cached && !m.userData._disposed) {
+            m.dispose();
+            m.userData._disposed = true;
+          }
+        }
       }
     });
     this.scene = null;
     this.camera = null;
     this.updatables = [];
+    this._cleanCamPos = null;
+    this._shakeOffset.set(0, 0, 0);
+    this._shakeIntensity = 0;
+    clearAllParticles();
   }
 
   start() {
@@ -92,11 +136,15 @@ export class Engine {
 
   _loop() {
     if (!this.running) return;
-    const dt = Math.min(this.clock.getDelta(), 0.05); // 限制最大 dt
+    const dt = Math.min(this.clock.getDelta(), 0.05);
     for (const u of this.updatables) {
       if (u.update) u.update(dt, this.clock.elapsedTime);
     }
+    updateAllParticles(dt);
     if (this.scene && this.camera) {
+      this.camera.position.copy(this._cleanCamPos);
+      this._updateShake(dt);
+      this.camera.position.add(this._shakeOffset);
       this.renderer.render(this.scene, this.camera);
     }
     requestAnimationFrame(this._loop);
@@ -115,10 +163,11 @@ export class Engine {
 }
 
 // ============ 共享材质工厂 ============
-const matCache = {};
+const matCache = new Map();
+const MAT_CACHE_MAX = 160;
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (matCache[key]) return matCache[key];
+  if (matCache.has(key)) return matCache.get(key);
   const m = new THREE.MeshStandardMaterial({
     color,
     roughness: opts.roughness ?? 0.6,
@@ -129,7 +178,14 @@ export function mat(color, opts = {}) {
     emissive: opts.emissive ?? 0x000000,
     emissiveIntensity: opts.emissiveIntensity ?? 1,
   });
-  matCache[key] = m;
+  m.userData._cached = true;
+  if (matCache.size >= MAT_CACHE_MAX) {
+    const oldestKey = matCache.keys().next().value;
+    const oldest = matCache.get(oldestKey);
+    if (oldest) oldest.userData._cached = false;
+    matCache.delete(oldestKey);
+  }
+  matCache.set(key, m);
   return m;
 }
 
@@ -148,10 +204,11 @@ export function freshMat(color, opts = {}) {
 }
 
 // ============ 共享几何体工厂（也缓存） ============
-const geoCache = {};
+const geoCache = new Map();
+const GEO_CACHE_MAX = 256;
 export function geo(type, ...args) {
   const key = type + JSON.stringify(args);
-  if (geoCache[key]) return geoCache[key];
+  if (geoCache.has(key)) return geoCache.get(key);
   let g;
   switch (type) {
     case "box": g = new THREE.BoxGeometry(...args); break;
@@ -163,7 +220,14 @@ export function geo(type, ...args) {
     case "ico": g = new THREE.IcosahedronGeometry(...args); break;
     default: throw new Error("unknown geo " + type);
   }
-  geoCache[key] = g;
+  g.userData._cached = true;
+  if (geoCache.size >= GEO_CACHE_MAX) {
+    const oldestKey = geoCache.keys().next().value;
+    const oldest = geoCache.get(oldestKey);
+    if (oldest) oldest.userData._cached = false;
+    geoCache.delete(oldestKey);
+  }
+  geoCache.set(key, g);
   return g;
 }
 

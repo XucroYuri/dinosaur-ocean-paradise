@@ -7,7 +7,9 @@ import { mat, freshMat, geo, mesh } from "../engine.js";
 import { Triceratops } from "../dinos/triceratops.js";
 import { Pteranodon } from "../dinos/pteranodon.js";
 import { Baolong } from "../dinos/baolong.js";
-import { Tweens, ease, rand, TAU } from "../util.js";
+import { Tweens, ease, rand, TAU, vibrate } from "../util.js";
+import { burstParticles } from "../fx/particles.js";
+import { BubbleField } from "../fx/bubbles.js";
 
 const DINO_CLASSES = [Triceratops, Pteranodon, Baolong];
 
@@ -69,13 +71,41 @@ export class SpinRingGame {
     }
     this.scene.add(this.rig);
 
+    // 全局水下气泡
+    this.bubbles = new BubbleField(scene, {
+      count: 24,
+      area: [12, 7, 10],
+      yMin: 0.2,
+      yMax: 7.5,
+      speed: 0.8,
+      size: 0.1,
+      opacity: 0.3,
+    });
+    this.engine.addUpdatable(this.bubbles);
+
     this.engine.addUpdatable(this);
 
-    // 旋转中点击屏幕喷彩纸（让孩子有互动感）
     this._canvasClick = (e) => {
       if (this.state === "spinning" || this.state === "stopping") {
         this.ui.burstEmoji("🎊");
         this.audio.giggle();
+
+        const rect = this.engine.canvas.getBoundingClientRect();
+        const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        if (this.engine.camera) {
+          const worldPos = new THREE.Vector3(ndcX * 6, ndcY * 4 + 2, -3);
+          burstParticles(this.scene, {
+            position: worldPos,
+            count: 15,
+            color: [0xfeca57, 0xff6b6b, 0x48dbfb, 0xff9ff3, 0x26de81][Math.floor(Math.random() * 5)],
+            speed: 3,
+            spread: 0.8,
+            size: 0.2,
+            lifetime: 0.8,
+            gravity: 1.0,
+          });
+        }
       }
     };
     this.engine.canvas.addEventListener("pointerdown", this._canvasClick);
@@ -89,9 +119,19 @@ export class SpinRingGame {
     this.state = "spinning";
     this.ui.hideActionBtn();
     this.ui.setHint("转起来啦！🎉", "spinStart");
+    vibrate(30);
     this.audio.boing();
 
-    // 加速到最大速度（缩短到 1.5s）
+    burstParticles(this.scene, {
+      position: { x: 0, y: 2, z: 0 },
+      count: 30,
+      color: 0xfeca57,
+      speed: 5,
+      spread: 2,
+      size: 0.2,
+      lifetime: 1.0,
+      gravity: 0.5,
+    });
     const maxSpeed = 3.5; // rad/s
     this.tweens.add({
       duration: 1.5,
@@ -111,7 +151,6 @@ export class SpinRingGame {
 
   _stopSpin() {
     this.state = "stopping";
-    // 减速到 0（缩短到 1.7s）
     const startSpeed = this.spinSpeed;
     this.tweens.add({
       duration: 1.7,
@@ -120,10 +159,35 @@ export class SpinRingGame {
       onDone: () => {
         this.spinSpeed = 0;
         this.state = "idle";
+        if (this.progress && this.gameId && this.progress.unlock(this.gameId)) {
+          this.ui.showStickerToast && this.ui.showStickerToast(this.gameId);
+        }
         this.ui.setHint("好好玩！再来一次！🎉", "spinFun");
         this.ui.showActionBtn("🔄 再转一次！", () => this._startSpin());
+        vibrate([20, 30, 50]);
         this.audio.cheer();
         this.ui.burstEmoji("🌟");
+
+        burstParticles(this.scene, {
+          position: { x: 0, y: 2, z: 0 },
+          count: 50,
+          color: 0xff6b9d,
+          speed: 6,
+          spread: 3,
+          size: 0.3,
+          lifetime: 1.5,
+          gravity: 0.8,
+        });
+        burstParticles(this.scene, {
+          position: { x: 0, y: 1, z: 0 },
+          count: 25,
+          color: 0x00d2ff,
+          speed: 4,
+          spread: 2,
+          size: 0.15,
+          lifetime: 1.0,
+          gravity: 0.3,
+        });
       },
     });
   }
@@ -154,6 +218,10 @@ export class SpinRingGame {
 
   dispose() {
     if (this._canvasClick) this.engine.canvas.removeEventListener("pointerdown", this._canvasClick);
+    if (this.bubbles) {
+      this.bubbles.dispose();
+      this.bubbles = null;
+    }
     this.audio.setTempo(1);
     this.tweens.clear();
     this.ui.hideActionBtn();

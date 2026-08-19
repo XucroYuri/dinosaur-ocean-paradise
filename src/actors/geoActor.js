@@ -1,5 +1,5 @@
-// GeoActor：把现有的几何体恐龙包装成 Actor 接口
-// 用于：1) 宝龙保留几何体版  2) GltfActor 加载失败时的回退  3) 海洋配角
+// GeoActor：把 Three.js 程序化建模的恐龙/海洋生物包装成 Actor 接口
+// 所有角色现在都通过 GeoActor 使用，不再加载外部 GLB。
 
 import { Actor } from "./actor.js";
 

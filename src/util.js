@@ -13,6 +13,13 @@ export const shuffle = (arr) => {
 };
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
+export const vibrate = (pattern) => {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch {
+    // 不支持或权限受限时静默
+  }
+};
 export const TAU = Math.PI * 2;
 
 // 缓动函数

@@ -5,7 +5,9 @@ import { audio } from "./audio.js";
 import { voice } from "./voice.js";
 import { guide } from "./guide.js";
 import { preloadModels } from "./actors/factory.js";
+import { progress } from "./progress.js";
 
+import { sceneTransition, isTransitioning } from "./fx/transition.js";
 import { HideDeep1Game } from "./games/hideDeep1.js";
 import { HideDeep2Game } from "./games/hideDeep2.js";
 import { HideShallowGame } from "./games/hideShallow.js";
@@ -73,6 +75,8 @@ const emojiBurst = $("emojiBurst");
 const actionBtn = $("actionBtn");
 const homeBtn = $("homeBtn");
 const roarBtn = $("roarBtn");
+const stickerBar = $("stickerBar");
+const stickerToast = $("stickerToast");
 
 // ============ 引擎 ============
 const engine = new Engine(canvas);
@@ -112,6 +116,25 @@ const ui = {
     void emojiBurst.offsetWidth;
     emojiBurst.classList.add("show");
   },
+  // 新贴纸获得提示（第一次完成小游戏时出现）
+  showStickerToast(gameId) {
+    const def = GAMES.find((g) => g.id === gameId);
+    if (!stickerToast || !def) return;
+    const isAll = progress.unlockedCount() >= GAMES.length;
+    stickerToast.innerHTML = isAll
+      ? `<span class="sticker-toast-icon">🏆</span><span class="sticker-toast-text">全部贴纸收集完成！<br>你太棒了！</span>`
+      : `<span class="sticker-toast-icon">${def.icon}</span><span class="sticker-toast-text">获得新贴纸！<br>${def.title}</span>`;
+    stickerToast.classList.remove("hidden", "show");
+    void stickerToast.offsetWidth;
+    stickerToast.classList.add("show");
+    audio.cheer();
+    voice.sayKey("newSticker", { dedupe: false });
+    clearTimeout(ui._stickerToastTimer);
+    ui._stickerToastTimer = setTimeout(() => {
+      stickerToast.classList.add("hidden");
+      stickerToast.classList.remove("show");
+    }, 2800);
+  },
   showActionBtn(text, onClick) {
     actionBtn.textContent = text;
     actionBtn.classList.remove("hidden");
@@ -145,67 +168,115 @@ const ui = {
   },
 };
 
-// ============ 启动某个游戏（防抖：切换中忽略重复点击）=============
 const startGame = debounce(async (gameDef) => {
-  if (switching) return;
+  if (switching || isTransitioning()) return;
   switching = true;
-  // 必须在用户交互后初始化音频
-  audio.init();
-  audio.resume();
 
-  // 销毁旧游戏
-  if (currentGame) {
-    currentGame.dispose && currentGame.dispose();
-  }
-  guide.detach();
-  engine.clearScene();
-  engine.clearUpdatables();
-  ui.hideActionBtn();
-  ui.hideRoarBtn();
-  ui.setHint("");
+  sceneTransition({
+    onComplete: async () => {
+      try {
+        audio.init();
+        audio.resume();
 
-  // 切换 BGM 到该游戏专属
-  audio.switchBGM(gameDef.bgm);
-  audio.setMood("normal");
-  audio.setTempo(1);
+        if (currentGame) {
+          currentGame.dispose && currentGame.dispose();
+        }
+        guide.detach();
+        engine.clearScene();
+        engine.clearUpdatables();
+        ui.hideActionBtn();
+        ui.hideRoarBtn();
+        ui.setHint("");
 
-  // 切换屏幕
-  menuEl.classList.add("hidden");
-  gameEl.classList.remove("hidden");
+        audio.switchBGM(gameDef.bgm);
+        audio.setMood("normal");
+        audio.setTempo(1);
 
-  // 启动新游戏
-  const def = GAMES.find((g) => g.id === gameDef.id);
-  currentGame = new def.cls({ engine, ui, audio });
-  // 把 guide/voice 传给游戏
-  currentGame.guide = guide;
-  currentGame.voice = voice;
-  await currentGame.start();
-  engine.start();
-  switching = false;
+        menuEl.classList.add("hidden");
+        gameEl.classList.remove("hidden");
+
+        const def = GAMES.find((g) => g.id === gameDef.id);
+        currentGame = new def.cls({ engine, ui, audio });
+        currentGame.guide = guide;
+        currentGame.voice = voice;
+        currentGame.progress = progress;
+        currentGame.gameId = def.id;
+        await currentGame.start();
+        engine.start();
+      } catch (err) {
+        console.error("启动游戏失败", err);
+        ui.setHint("哎呀，恐龙们迷路啦，再试一次吧！");
+        // 等当前过渡动画结束再安全回主菜单，避免 transition 互斥
+        setTimeout(() => {
+          if (!isTransitioning()) reallyGoHome();
+        }, 800);
+      } finally {
+        switching = false;
+      }
+    },
+  });
 }, 800);
 
-// ============ 返回主菜单（真正的退出，goHome 确认后调用）=============
 function reallyGoHome() {
   audio.click();
-  if (currentGame) {
-    currentGame.dispose && currentGame.dispose();
-    currentGame = null;
-  }
-  guide.detach();
-  engine.stop();
-  engine.clearScene();
-  engine.clearUpdatables();
-  ui.hideActionBtn();
-  ui.hideRoarBtn();
-  ui.setHint("");
-  voice.stop();
-  // 恢复主菜单 BGM
-  audio.switchBGM("menu");
-  audio.setMood("normal");
-  audio.setTempo(1);
-  gameEl.classList.add("hidden");
-  menuEl.classList.remove("hidden");
+  sceneTransition({
+    onComplete: () => {
+      if (currentGame) {
+        currentGame.dispose && currentGame.dispose();
+        currentGame = null;
+      }
+      guide.detach();
+      engine.stop();
+      engine.clearScene();
+      engine.clearUpdatables();
+      ui.hideActionBtn();
+      ui.hideRoarBtn();
+      ui.setHint("");
+      voice.stop();
+      audio.switchBGM("menu");
+      audio.setMood("normal");
+      audio.setTempo(1);
+      gameEl.classList.add("hidden");
+      menuEl.classList.remove("hidden");
+      updateStickerBar();
+    },
+  });
 }
+
+// ============ 贴纸收集栏 ============
+function buildStickerBar() {
+  if (!stickerBar) return;
+  stickerBar.innerHTML = "";
+  for (const g of GAMES) {
+    const slot = document.createElement("div");
+    slot.className = "sticker-slot";
+    slot.dataset.gameId = g.id;
+    slot.innerHTML = `<span class="sticker-slot-icon">${g.icon}</span><span class="sticker-slot-name">${g.title}</span>`;
+    stickerBar.appendChild(slot);
+  }
+  const count = document.createElement("div");
+  count.className = "sticker-count";
+  stickerBar.appendChild(count);
+  updateStickerBar();
+}
+
+function updateStickerBar() {
+  if (!stickerBar) return;
+  const slots = stickerBar.querySelectorAll(".sticker-slot");
+  for (const slot of slots) {
+    const id = slot.dataset.gameId;
+    slot.classList.toggle("unlocked", progress.hasUnlocked(id));
+    const icon = slot.querySelector(".sticker-slot-icon");
+    if (icon) icon.textContent = progress.hasUnlocked(id) ? "🌟" : (GAMES.find((g) => g.id === id)?.icon || "?");
+  }
+  const count = progress.unlockedCount();
+  const total = GAMES.length;
+  const label = stickerBar.querySelector(".sticker-count");
+  if (label) label.textContent = `${count} / ${total}`;
+}
+
+// 在主菜单显示收集进度
+buildStickerBar();
 
 // ============ 主菜单按钮 ============
 function buildMenu() {
@@ -247,6 +318,7 @@ function makeBubbles(container, count = 12) {
 // ============ 音量控制（简化为开关，去掉滑块）=============
 const musicOnBtn = $("musicOnBtn");
 const sfxOnBtn = $("sfxOnBtn");
+const voiceOnBtn = $("voiceOnBtn");
 
 function updateVolumeUI() {
   if (musicOnBtn) {
@@ -258,6 +330,11 @@ function updateVolumeUI() {
     sfxOnBtn.classList.toggle("off", !audio.sfxOn);
     sfxOnBtn.textContent = audio.sfxOn ? "🔊" : "🔊";
     sfxOnBtn.style.opacity = audio.sfxOn ? "1" : "0.4";
+  }
+  if (voiceOnBtn) {
+    voiceOnBtn.classList.toggle("off", !voice.enabled);
+    voiceOnBtn.textContent = voice.enabled ? "🗣️" : "🗣️";
+    voiceOnBtn.style.opacity = voice.enabled ? "1" : "0.4";
   }
 }
 
@@ -273,6 +350,13 @@ if (sfxOnBtn) {
     audio.init();
     audio.setSfxOn(!audio.sfxOn);
     if (audio.sfxOn) audio.click();
+    updateVolumeUI();
+  }, 400));
+}
+if (voiceOnBtn) {
+  voiceOnBtn.addEventListener("click", debounce(() => {
+    voice.setEnabled(!voice.enabled);
+    if (voice.enabled) voice.sayKey("loading");
     updateVolumeUI();
   }, 400));
 }
@@ -302,6 +386,15 @@ function onHomeClick() {
   }
 }
 homeBtn.addEventListener("click", debounce(onHomeClick, 400));
+
+// 页面切到后台时暂停 BGM，回到前台自动恢复（省电且不吵）
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    audio.stopMusic();
+  } else if (audio.musicOn && audio.bgmConfig) {
+    audio.startMusic();
+  }
+});
 
 // 首次任意点击解锁音频 + 欢迎语音
 function unlockAudioOnce() {

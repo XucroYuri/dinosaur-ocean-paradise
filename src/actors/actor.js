@@ -1,6 +1,6 @@
 // Actor 基类：统一的角色接口
-// 游戏代码只通过这个接口和角色交互，不关心是 GLB 模型还是几何体。
-// 两种实现：GltfActor（GLB 模型）和 GeoActor（几何体适配器）
+// 游戏代码只通过这个接口和角色交互，不关心具体是哪种 Three.js 程序化模型。
+// 当前实现：GeoActor（几何体适配器）
 
 import * as THREE from "../../vendor/three.module.js";
 import { Tweens, ease, TAU } from "../util.js";
@@ -17,7 +17,7 @@ export class Actor {
     this.soundType = opts.soundType ?? null;
   }
 
-  // 子类实现：加载资源（GLB 异步加载 / 几何体同步构建）
+  // 子类实现：加载资源（程序化模型同步构建）
   // 返回 Promise
   async load() { this.loaded = true; }
 
@@ -107,7 +107,7 @@ export class Actor {
     });
   }
 
-  // 播放指定动画（GLB 版会覆盖；几何体版是 no-op 或简单效果）
+  // 播放指定动画（程序化模型为简单效果）
   playAnim(name, opts) { /* 默认空，子类覆盖 */ }
 
   // 发出叫声（由外部 audio 系统根据 soundType 触发）

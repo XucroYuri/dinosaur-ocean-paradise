@@ -16,11 +16,16 @@
 ## ✨ 特性
 
 - **5 个小游戏**：3 种海底捉迷藏 + 2 种转圈圈
-- **真实 3D 模型**：Quaternius 卡通恐龙（带骨骼动画），风格统一
+- **纯 Three.js 程序化建模**：所有恐龙/海洋生物均由 Three.js 几何体实时构建，无外部 GLB 依赖
 - **完全离线**：所有模型、音效、音乐本地化，无任何运行时联网
 - **幼儿无障碍**：语音旁白 + 视觉手势引导 + 防误触 + 零挫败设计
 - **增强音乐**：每游戏独立 BGM，音乐随游戏状态变化
 - **恐龙叫声**：3 种恐龙各有独特叫声，可点按钮反复听
+- **贴纸收集册**：第一次完成每个小游戏获得发光贴纸，主菜单展示收集进度
+- **全局 3D 气泡**：所有海底场景都有上升气泡，水下氛围更生动
+- **语音独立开关**：可随时关闭/开启语音旁白
+- **触觉反馈**：移动端支持轻震动，反馈更直观
+- **后台自动暂停 BGM**：切走页面不吵人，回来自动继续
 
 ## 🎮 怎么玩
 
@@ -70,31 +75,30 @@ dinosaur-ocean-paradise/
 ├── favicon.svg             # 图标
 ├── vendor/
 │   ├── three.module.js     # three.js 核心（MIT，本地化）
-│   ├── GLTFLoader.js       # GLB 加载器（MIT）
-│   ├── BufferGeometryUtils.js
-│   └── models/             # 所有 GLB 模型（CC0）
-│       ├── dinos/          # 8 只恐龙
-│       └── creatures/      # 海洋鱼
+│   └── BufferGeometryUtils.js
 └── src/
     ├── main.js             # 主菜单 + 游戏切换 + 防抖 + 二次确认
     ├── engine.js           # three.js 场景/相机/渲染封装
     ├── audio.js            # WebAudio 音效 + BGM + 恐龙叫声
     ├── voice.js            # 语音旁白引擎（Web Speech API）
+    ├── progress.js         # 贴纸收集/进度存档（localStorage）
     ├── guide.js            # 视觉引导（3D 手指指针 + 目标发光）
+    ├── fx/                 # 特效（粒子、转场、水下气泡）
     ├── util.js             # 工具函数（缓动/补间）
     ├── actors/             # 角色抽象层
     │   ├── actor.js        # 基类（统一接口）
-    │   ├── gltfActor.js    # GLB 模型（骨骼动画 + 自动加翅膀）
-    │   ├── geoActor.js     # 几何体恐龙适配器
-    │   └── factory.js      # 工厂（自动选 GLB 或几何体）
-    ├── dinos/              # 几何体恐龙（GLB 回退方案）
+    │   ├── geoActor.js     # 程序化模型适配器
+    │   └── factory.js      # 工厂（全部返回 Three.js 程序化模型）
+    ├── dinos/              # 程序化恐龙（纯 Three.js 建模）
     │   ├── dino.js         # 基类
     │   ├── triceratops.js  # 三角龙
     │   ├── pteranodon.js   # 翼龙
-    │   └── baolong.js      # 宝龙（海底龙）
-    ├── creatures/          # 几何体海洋生物（含群体行为）
+    │   ├── baolong.js      # 宝龙（海底龙）
+    │   └── moreDinos.js    # 霸王龙/剑龙/迷惑龙/迅猛龙/副栉龙
+    ├── creatures/          # 程序化海洋生物（含群体行为）
     │   ├── siphonophore.js # 管水母（发光）
     │   ├── eel.js          # 电鳗（放电）
+    │   ├── singleFish.js   # 单条小鱼
     │   └── fishSchool.js   # 小鱼群（boids 游动）
     └── games/              # 5 个小游戏
         ├── hideBase.js     # 捉迷藏基类（通用机制）
@@ -115,32 +119,30 @@ dinosaur-ocean-paradise/
 
 ## 📦 模型与资产
 
-3D 模型来自免费 CC0 资源，可商用、无需署名。完整清单见 [ASSETS.md](ASSETS.md)。
+本项目现在**不依赖任何外部 3D 模型文件**。所有角色、场景装饰均由 Three.js 几何体在运行时程序化构建：
 
-- 恐龙：[Quaternius Animated Dinosaur Pack](https://quaternius.com/packs/animateddinosaurs.html)（CC0，带骨骼动画）
-- 海洋鱼：[Poly Pizza](https://poly.pizza)（CC0）
-- 自研：几何体恐龙/海洋生物、所有音效音乐、UI 代码
+- 恐龙：三角龙、翼龙、宝龙、霸王龙、剑龙、迷惑龙、迅猛龙、副栉龙
+- 海洋生物：管水母、电鳗、小鱼、鱼群
+- 环境：珊瑚、岩石、海葵、沉船、海草、贝壳、气泡等
 
-想替换为自己的模型？把 GLB 放进 `vendor/models/` 对应目录即可，代码自动加载，找不到自动回退几何体版。详见 `vendor/models/下载说明.md`。
+这样带来的好处：完全离线、加载极快、风格统一、易于二次修改。
 
 ## 🙏 致谢
 
 - **[然然](https://github.com/XucroYuri)** — 游戏的总设计师（3 岁多），提出所有核心玩法和创意
-- **[Quaternius](https://quaternius.com)** — 优秀的 CC0 卡通恐龙模型包
-- **[Poly Pizza](https://poly.pizza)** — CC0 低多边形模型库
-- **[three.js](https://threejs.org)** — 强大的 WebGL 3D 库
+- **[three.js](https://threejs.org)** — 强大的 WebGL 3D 库，所有模型均由它程序化构建
 
 ## 📄 许可证
 
-- **代码**：[MIT License](LICENSE) — 可商用、修改、分发
-- **3D 模型资产**：CC0 1.0 Universal（公有领域）— 详见 [ASSETS.md](ASSETS.md)
+- **代码与程序化 3D 模型**：[MIT License](LICENSE) — 可商用、修改、分发
+- 不再包含第三方 GLB/GLTF 模型资产
 
 ## 🤝 贡献
 
 欢迎提 issue 和 PR！特别欢迎：
 - 更多幼儿无障碍设计建议（然然会亲自测试）
 - 新游戏模式（丢手绢、跷跷板等然然排队想要的功能）
-- 更多 CC0 角色模型（特别是真正的翼龙）
+- 更多 Three.js 程序化角色模型（特别是更多恐龙/海洋生物）
 - 国际化（更多语言的语音旁白）
 
 ---

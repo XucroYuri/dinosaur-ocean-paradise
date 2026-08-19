@@ -1,7 +1,7 @@
 {
   "name": "dinosaur-ocean-paradise",
-  "version": "1.0.0",
-  "description": "恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏，幼儿无障碍设计",
+  "version": "1.2.0",
+  "description": "恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏，全部角色/场景均为 Three.js 程序化建模，幼儿无障碍设计。",
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8765",
