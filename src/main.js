@@ -1,423 +1,305 @@
-// 主入口：主菜单 + 游戏切换
-
-import { Engine } from "./engine.js";
+import { Stage } from "./engine.js";
+import { asset } from "./assets.js";
+import { Effects } from "./effects.js";
 import { audio } from "./audio.js";
-import { voice } from "./voice.js";
-import { guide } from "./guide.js";
-import { preloadModels } from "./actors/factory.js";
-import { progress } from "./progress.js";
+import { progress, games, parade, audioKey, albumKey } from "./progress.js";
+import { Adventure, icon, sticker } from "./play.js";
 
-import { sceneTransition, isTransitioning } from "./fx/transition.js";
-import { HideDeep1Game } from "./games/hideDeep1.js";
-import { HideDeep2Game } from "./games/hideDeep2.js";
-import { HideShallowGame } from "./games/hideShallow.js";
-import { SpinRingGame } from "./games/spinRing.js";
-import { SpinDizzyGame } from "./games/spinDizzy.js";
+const get = id => document.getElementById(id);
+const park = get("park");
+const panel = get("panel");
+const back = get("back");
+const book = get("book");
+const portals = get("portals");
+const album = get("album");
+let scene;
+const effects = new Effects(get("floor"),get("bubbles"));
+let screen = "title";
+let adventure = null;
+let busy = false;
+let confirmation = 0;
+let elapsed = 0;
+let previous = 0;
+let lastDrop = 0;
 
-// ============ 游戏注册表（每个游戏配独立 BGM）============
-const GAMES = [
-  {
-    id: "hideDeep1",
-    title: "管水母深海",
-    icon: "🪼",
-    color: ["#a55eea", "#5f27cd"],
-    cls: HideDeep1Game,
-    bgm: "deep1",
-    roar: "pteranodon", // 主菜单预览叫声
-  },
-  {
-    id: "hideDeep2",
-    title: "电鳗深海",
-    icon: "⚡",
-    color: ["#26de81", "#20bf6b"],
-    cls: HideDeep2Game,
-    bgm: "deep2",
-    roar: "triceratops",
-  },
-  {
-    id: "hideShallow",
-    title: "小鱼海底",
-    icon: "🐠",
-    color: ["#ff9ff3", "#ee5a6f"],
-    cls: HideShallowGame,
-    bgm: "shallow",
-    roar: "plesiosaurus",
-  },
-  {
-    id: "spinRing",
-    title: "手拉手转圈圈",
-    icon: "🎪",
-    color: ["#feca57", "#ff9f43"],
-    cls: SpinRingGame,
-    bgm: "spin",
-    roar: "triceratops",
-  },
-  {
-    id: "spinDizzy",
-    title: "转头晕乎乎",
-    icon: "💫",
-    color: ["#7bd5e6", "#48dbfb"],
-    cls: SpinDizzyGame,
-    bgm: "spin",
-    roar: "pteranodon",
-  },
-];
+function resize() {
+  const width = Math.max(1,park.clientWidth);
+  const height = Math.max(1,park.clientHeight);
+  scene?.resize(width,height);
+  effects.resize(width,height);
+  adventure?.resize(width,height);
+  get("guide").hidden = true;
+}
 
-// ============ DOM ============
-const $ = (id) => document.getElementById(id);
-const menuEl = $("menu");
-const gameEl = $("game");
-const canvas = $("canvas");
-const menuGrid = $("menuGrid");
-const loadingEl = $("loading");
-const hintEl = $("hint");
-const emojiBurst = $("emojiBurst");
-const actionBtn = $("actionBtn");
-const homeBtn = $("homeBtn");
-const roarBtn = $("roarBtn");
-const stickerBar = $("stickerBar");
-const stickerToast = $("stickerToast");
+function earned() {
+  return progress.earned.size;
+}
 
-// ============ 引擎 ============
-const engine = new Engine(canvas);
+function updateAlbum() {
+  const count = earned();
+  get("count").textContent = `${count} / ${games.length}`;
+  book.classList.toggle("full",count === games.length);
+  book.setAttribute("aria-label",`贴纸册，已有${count}张`);
+  get("parade").hidden = album.hidden || count !== games.length;
+  if (!album.hidden) get("panelTitle").textContent = `贴纸册 ${count} / ${games.length}`;
+  games.forEach((game,index) => {
+    const available = progress.hasUnlocked(game.id);
+    portals.children[index].querySelector(".medal").toggleAttribute("hidden", !available);
+    const stamp = album.children[index];
+    stamp.classList.toggle("missing",!available);
+    stamp.setAttribute("aria-label",`${available?"已获得":"未获得"}，玩${game.name}`);
+  });
+}
 
-// ============ 当前游戏 ============
-let currentGame = null;
-let switching = false; // 防抖：游戏切换中
+function unlock(id) {
+  const fresh = progress.unlock(id);
+  updateAlbum();
+  return fresh ? earned() : 0;
+}
 
-// ============ 防抖工具：防止孩子双击/连点 ============
-function debounce(fn, ms = 800) {
-  let last = 0;
-  return (...args) => {
-    const now = Date.now();
-    if (now - last < ms) return;
-    last = now;
-    return fn(...args);
+games.forEach((game,index) => {
+  const button = document.createElement("button");
+  button.className = "portal";
+  button.dataset.game = index;
+  button.style.setProperty("--position",`${(index%3)*50}% ${index>2?100:0}%`);
+  button.style.setProperty("--order",index);
+  button.innerHTML = `<span class="portal-picture"></span><span class="portal-name">${game.name}</span><svg class="medal" aria-hidden="true"><use href="#star"/></svg>`;
+  button.addEventListener("click",() => navigate("game",index));
+  portals.append(button);
+  const stamp = document.createElement("button");
+  stamp.className = "stamp";
+  stamp.innerHTML = sticker(index+3) + game.name;
+  stamp.addEventListener("click",() => navigate("game",index));
+  album.append(stamp);
+});
+
+function resetBack() {
+  confirmation = 0;
+  back.classList.remove("confirm");
+  back.hidden = screen === "title";
+  back.setAttribute("aria-label",screen === "game" ? "回到选关" : "回到封面");
+  back.innerHTML = icon(screen === "game" ? "home" : "return");
+}
+
+async function navigate(next, index) {
+  if (busy) return;
+  busy = true;
+  if (!scene) {
+    scene = new Stage(get("world"));
+    scene.resize(effects.width,effects.height);
+  }
+  const destination = games[index] ?? parade;
+  const sea = next === "game" ? destination.sea : next === "map" ? "palace" : null;
+  if (panel.open) panel.close();
+  audio.quiet();
+  audio.bubbles(4);
+  if (sea) {
+    park.setAttribute("aria-busy","true");
+    const background = new Image();
+    background.src = asset(`${sea}.webp`);
+    const prepared = [background.decode().catch(() => {})];
+    if (next === "game") prepared.push(scene.ready);
+    let timer;
+    await Promise.race([Promise.all(prepared), new Promise(done => { timer = setTimeout(done, 2200); })]);
+    clearTimeout(timer);
+    if (next === "game" && !scene.renderer && !scene.flat) await scene.fallback();
+    park.removeAttribute("aria-busy");
+  }
+  const duration = audio.prefs.calm ? 80 : 480;
+  get("wash").animate([{ opacity:0 }, { opacity:1, offset:.39 }, { opacity:1, offset:.46 }, { opacity:0 }],
+    { duration, easing:"ease-in-out" });
+  setTimeout(() => {
+    effects.particles.length = 0;
+    get("guide").hidden = true;
+    get("ocean").style.backgroundImage = sea ? `url("${asset(sea+".webp")}")` : "";
+    get(screen).hidden = true;
+    screen = next;
+    park.dataset.screen = screen;
+    get(screen).hidden = false;
+    book.hidden = screen === "game";
+    resetBack();
+    elapsed = 0;
+    audio.track(next === "game" ? destination.track ?? destination.sea : "palace");
+    adventure = next === "game" ? new Adventure(index,scene,effects,unlock) : null;
+    if (next === "map") audio.say("choose");
+    if (!audio.prefs.calm) {
+      for (const side of [.16,.48,.79]) effects.burst(scene.width*side,scene.height*.93,11);
+    }
+  },duration*.4);
+  setTimeout(() => { busy = false; },duration+70);
+}
+
+function goBack() {
+  if (busy || screen === "title") return;
+  if (screen === "map") return navigate("title");
+  const now = performance.now();
+  if (!confirmation || now - confirmation >= 6000) {
+    back.textContent = "?";
+    back.setAttribute("aria-label","确认回到选关");
+    back.classList.add("confirm");
+    confirmation = now;
+    audio.say("back");
+  } else if (now-confirmation > 430) {
+    navigate("map");
+  }
+}
+
+function syncSettings() {
+  const prefs = audio.prefs;
+  park.classList.toggle("calm",prefs.calm);
+  const muted = prefs.muted || !prefs.volume;
+  get("sound").innerHTML = icon(muted ? "muted" : "volume");
+  get("sound").setAttribute("aria-label",muted ? "打开声音" : "静音");
+  for (const button of get("options").querySelectorAll("[data-key]")) {
+    button.setAttribute("role","switch");
+    button.setAttribute("aria-checked",prefs[button.dataset.key]);
+  }
+  get("volumeSlider").value = prefs.muted ? 0 : prefs.volume * 100;
+  get("fullscreen").hidden = !document.fullscreenEnabled;
+  get("fullscreen").querySelector("span").textContent = document.fullscreenElement ? "退出全屏" : "全屏游戏";
+}
+
+function openPanel(showAlbum) {
+  if (busy) return;
+  resetBack();
+  audio.quiet();
+  get("options").hidden = showAlbum;
+  album.hidden = !showAlbum;
+  updateAlbum();
+  if (showAlbum) {
+    audio.say(earned() === games.length ? "parade" : "album");
+  } else {
+    get("panelTitle").textContent = "游戏设置";
+    syncSettings();
+    audio.bubbles();
+  }
+  panel.showModal();
+}
+
+get("closePanel").onclick = () => panel.close();
+panel.addEventListener("click",event => {
+  if (event.target !== panel) return;
+  const bounds = panel.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) panel.close();
+});
+panel.addEventListener("close",() => {
+  if (!busy) audio.quiet();
+  previous = performance.now();
+});
+get("start").onclick = () => navigate("map");
+get("settings").onclick = () => openPanel(false);
+book.onclick = () => openPanel(true);
+get("reward").onclick = get("parade").onclick = () => {
+  if (earned() === games.length) navigate("game",games.length);
+};
+back.onclick = goBack;
+get("sound").onclick = () => {
+  if (!audio.prefs.volume) {
+    audio.set("volume",.65,{ muted:false });
+  } else audio.set("muted",!audio.prefs.muted);
+  syncSettings();
+  audio.bubbles();
+};
+get("fullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { get("fullscreen").hidden = true; }
+};
+document.addEventListener("fullscreenchange",syncSettings);
+for (const button of get("options").querySelectorAll("[data-key]")) {
+  button.onclick = () => {
+    const key = button.dataset.key;
+    audio.set(key,!audio.prefs[key]);
+    if (key === "voiceOn") audio.say("hello");
+    else audio.bubbles();
+    syncSettings();
   };
 }
-
-// ============ UI 工具（暴露给各 game 用） ============
-const ui = {
-  // 文字提示 + 语音旁白（双重通道，不识字的孩子也能听懂）
-  setHint(text, speakKey) {
-    hintEl.textContent = text;
-    hintEl.classList.remove("pop");
-    void hintEl.offsetWidth; // 重启动画
-    hintEl.classList.add("pop");
-    if (speakKey) voice.sayKey(speakKey);
-  },
-  // 仅语音（不显示文字）
-  speak(key) {
-    voice.sayKey(key);
-  },
-  burstEmoji(emoji = "🎉") {
-    emojiBurst.textContent = emoji;
-    emojiBurst.classList.remove("show");
-    void emojiBurst.offsetWidth;
-    emojiBurst.classList.add("show");
-  },
-  // 新贴纸获得提示（第一次完成小游戏时出现）
-  showStickerToast(gameId) {
-    const def = GAMES.find((g) => g.id === gameId);
-    if (!stickerToast || !def) return;
-    const isAll = progress.unlockedCount() >= GAMES.length;
-    stickerToast.innerHTML = isAll
-      ? `<span class="sticker-toast-icon">🏆</span><span class="sticker-toast-text">全部贴纸收集完成！<br>你太棒了！</span>`
-      : `<span class="sticker-toast-icon">${def.icon}</span><span class="sticker-toast-text">获得新贴纸！<br>${def.title}</span>`;
-    stickerToast.classList.remove("hidden", "show");
-    void stickerToast.offsetWidth;
-    stickerToast.classList.add("show");
-    audio.cheer();
-    voice.sayKey("newSticker", { dedupe: false });
-    clearTimeout(ui._stickerToastTimer);
-    ui._stickerToastTimer = setTimeout(() => {
-      stickerToast.classList.add("hidden");
-      stickerToast.classList.remove("show");
-    }, 2800);
-  },
-  showActionBtn(text, onClick) {
-    actionBtn.textContent = text;
-    actionBtn.classList.remove("hidden");
-    actionBtn.onclick = debounce(() => {
-      audio.click();
-      onClick();
-    });
-  },
-  hideActionBtn() {
-    actionBtn.classList.add("hidden");
-    actionBtn.onclick = null;
-  },
-  // 恐龙叫声按钮（找到恐龙时显示在它旁边）
-  showRoarBtn(onClick) {
-    if (!roarBtn) return;
-    roarBtn.classList.remove("hidden");
-    // 加 0.5 秒冷却防连点叠加
-    let lastRoar = 0;
-    roarBtn.onclick = () => {
-      const now = Date.now();
-      if (now - lastRoar < 500) return;
-      lastRoar = now;
-      audio.click();
-      onClick();
-    };
-  },
-  hideRoarBtn() {
-    if (!roarBtn) return;
-    roarBtn.classList.add("hidden");
-    roarBtn.onclick = null;
-  },
+get("volumeSlider").oninput = event => {
+  audio.set("volume",Number(event.target.value)/100,{ muted:false });
+  syncSettings();
 };
 
-const startGame = debounce(async (gameDef) => {
-  if (switching || isTransitioning()) return;
-  switching = true;
-
-  sceneTransition({
-    onComplete: async () => {
-      try {
-        audio.init();
-        audio.resume();
-
-        if (currentGame) {
-          currentGame.dispose && currentGame.dispose();
-        }
-        guide.detach();
-        engine.clearScene();
-        engine.clearUpdatables();
-        ui.hideActionBtn();
-        ui.hideRoarBtn();
-        ui.setHint("");
-
-        audio.switchBGM(gameDef.bgm);
-        audio.setMood("normal");
-        audio.setTempo(1);
-
-        menuEl.classList.add("hidden");
-        gameEl.classList.remove("hidden");
-
-        const def = GAMES.find((g) => g.id === gameDef.id);
-        currentGame = new def.cls({ engine, ui, audio });
-        currentGame.guide = guide;
-        currentGame.voice = voice;
-        currentGame.progress = progress;
-        currentGame.gameId = def.id;
-        await currentGame.start();
-        engine.start();
-      } catch (err) {
-        console.error("启动游戏失败", err);
-        ui.setHint("哎呀，恐龙们迷路啦，再试一次吧！");
-        // 等当前过渡动画结束再安全回主菜单，避免 transition 互斥
-        setTimeout(() => {
-          if (!isTransitioning()) reallyGoHome();
-        }, 800);
-      } finally {
-        switching = false;
-      }
-    },
-  });
-}, 800);
-
-function reallyGoHome() {
-  audio.click();
-  sceneTransition({
-    onComplete: () => {
-      if (currentGame) {
-        currentGame.dispose && currentGame.dispose();
-        currentGame = null;
-      }
-      guide.detach();
-      engine.stop();
-      engine.clearScene();
-      engine.clearUpdatables();
-      ui.hideActionBtn();
-      ui.hideRoarBtn();
-      ui.setHint("");
-      voice.stop();
-      audio.switchBGM("menu");
-      audio.setMood("normal");
-      audio.setTempo(1);
-      gameEl.classList.add("hidden");
-      menuEl.classList.remove("hidden");
-      updateStickerBar();
-    },
-  });
-}
-
-// ============ 贴纸收集栏 ============
-function buildStickerBar() {
-  if (!stickerBar) return;
-  stickerBar.innerHTML = "";
-  for (const g of GAMES) {
-    const slot = document.createElement("div");
-    slot.className = "sticker-slot";
-    slot.dataset.gameId = g.id;
-    slot.innerHTML = `<span class="sticker-slot-icon">${g.icon}</span><span class="sticker-slot-name">${g.title}</span>`;
-    stickerBar.appendChild(slot);
+get("hint").onclick = () => audio.say(adventure?.voice);
+get("action").onclick = () => adventure?.input(undefined,true);
+get("targets").onclick = event => {
+  const button = event.target.closest("button");
+  if (button) adventure?.input(Number(button.dataset.index));
+  else adventure?.lead(event.clientX,event.clientY);
+};
+get("title").addEventListener("click",event => {
+  if (event.target.closest("button")) return;
+  const across = event.clientX/effects.width;
+  const down = event.clientY/effects.height;
+  const tall = effects.height >= effects.width;
+  if (tall && down < .37 || !tall && across>.37 && across<.67) {
+    if (event.target.closest("h1") || down < .59) audio.say("hello");
+    return;
   }
-  const count = document.createElement("div");
-  count.className = "sticker-count";
-  stickerBar.appendChild(count);
-  updateStickerBar();
-}
+  const type = across < .5 ? 0 : down < (tall ? .51 : .28) ? 2 : 1;
+  audio.call(type);
+  effects.burst(event.clientX,event.clientY,12,true);
+});
 
-function updateStickerBar() {
-  if (!stickerBar) return;
-  const slots = stickerBar.querySelectorAll(".sticker-slot");
-  for (const slot of slots) {
-    const id = slot.dataset.gameId;
-    slot.classList.toggle("unlocked", progress.hasUnlocked(id));
-    const icon = slot.querySelector(".sticker-slot-icon");
-    if (icon) icon.textContent = progress.hasUnlocked(id) ? "🌟" : (GAMES.find((g) => g.id === id)?.icon || "?");
+document.addEventListener("click",event => {
+  if (busy) {
+    event.stopImmediatePropagation();
+    return;
   }
-  const count = progress.unlockedCount();
-  const total = GAMES.length;
-  const label = stickerBar.querySelector(".sticker-count");
-  if (label) label.textContent = `${count} / ${total}`;
-}
-
-// 在主菜单显示收集进度
-buildStickerBar();
-
-// ============ 主菜单按钮 ============
-function buildMenu() {
-  for (const g of GAMES) {
-    const btn = document.createElement("button");
-    btn.className = "menu-btn";
-    btn.style.setProperty("--btn-light", g.color[0]);
-    btn.style.setProperty("--btn-dark", g.color[1]);
-    btn.innerHTML = `<span class="icon bounce">${g.icon}</span><span>${g.title}</span>`;
-    // 改为点击才叫声（hover 太吵），并触发游戏
-    btn.addEventListener("click", debounce(() => {
-      audio.init();
-      audio.resume();
-      // 点击时先来一声恐龙叫（增加趣味，帮助孩子区分按钮）
-      if (g.roar) {
-        audio.dinoRoar(g.roar);
-        voice.sayRoar(g.roar);
-      }
-      startGame(g);
-    }, 800));
-    menuGrid.appendChild(btn);
+  audio.start();
+  if (event.target.closest("button") !== back && confirmation) resetBack();
+  if (panel.open || event.target.closest("button,label,input") || !event.detail) return;
+  if (performance.now()-lastDrop < 132) return;
+  lastDrop = performance.now();
+  effects.burst(event.clientX,event.clientY);
+  if (screen === "game" && adventure && ["dance","spinning"].includes(adventure.phase)) adventure.input();
+  else audio.bubbles(2);
+},true);
+document.addEventListener("keydown",event => {
+  if (event.repeat || panel.open || busy) return;
+  if (event.key === "Escape") goBack();
+  if (event.key === " " && !event.target.closest("button")) {
+    event.preventDefault();
+    if (screen === "title") get("start").click();
+    else if (screen === "game" && !get("action").hidden) get("action").click();
   }
-}
-
-// ============ 装饰气泡 ============
-function makeBubbles(container, count = 12) {
-  for (let i = 0; i < count; i++) {
-    const s = document.createElement("span");
-    const size = 8 + Math.random() * 40;
-    s.style.width = size + "px";
-    s.style.height = size + "px";
-    s.style.left = Math.random() * 100 + "%";
-    s.style.animationDuration = 6 + Math.random() * 8 + "s";
-    s.style.animationDelay = Math.random() * 8 + "s";
-    container.appendChild(s);
-  }
-}
-
-// ============ 音量控制（简化为开关，去掉滑块）=============
-const musicOnBtn = $("musicOnBtn");
-const sfxOnBtn = $("sfxOnBtn");
-const voiceOnBtn = $("voiceOnBtn");
-
-function updateVolumeUI() {
-  if (musicOnBtn) {
-    musicOnBtn.classList.toggle("off", !audio.musicOn);
-    musicOnBtn.textContent = audio.musicOn ? "🎵" : "🎵";
-    musicOnBtn.style.opacity = audio.musicOn ? "1" : "0.4";
-  }
-  if (sfxOnBtn) {
-    sfxOnBtn.classList.toggle("off", !audio.sfxOn);
-    sfxOnBtn.textContent = audio.sfxOn ? "🔊" : "🔊";
-    sfxOnBtn.style.opacity = audio.sfxOn ? "1" : "0.4";
-  }
-  if (voiceOnBtn) {
-    voiceOnBtn.classList.toggle("off", !voice.enabled);
-    voiceOnBtn.textContent = voice.enabled ? "🗣️" : "🗣️";
-    voiceOnBtn.style.opacity = voice.enabled ? "1" : "0.4";
-  }
-}
-
-if (musicOnBtn) {
-  musicOnBtn.addEventListener("click", debounce(() => {
-    audio.init();
-    audio.setMusicOn(!audio.musicOn);
-    updateVolumeUI();
-  }, 400));
-}
-if (sfxOnBtn) {
-  sfxOnBtn.addEventListener("click", debounce(() => {
-    audio.init();
-    audio.setSfxOn(!audio.sfxOn);
-    if (audio.sfxOn) audio.click();
-    updateVolumeUI();
-  }, 400));
-}
-if (voiceOnBtn) {
-  voiceOnBtn.addEventListener("click", debounce(() => {
-    voice.setEnabled(!voice.enabled);
-    if (voice.enabled) voice.sayKey("loading");
-    updateVolumeUI();
-  }, 400));
-}
-
-// ============ 返回按钮：二次确认（防幼儿误触退出）=============
-let homeConfirmTimer = null;
-function onHomeClick() {
-  audio.init();
-  if (homeBtn.dataset.confirm === "1") {
-    // 第二次点：真退出
-    clearTimeout(homeConfirmTimer);
-    homeBtn.dataset.confirm = "0";
-    homeBtn.textContent = "🏠";
-    homeBtn.classList.remove("confirm");
-    reallyGoHome();
-  } else {
-    // 第一次点：变确认状态，3 秒内不再点则恢复
-    homeBtn.dataset.confirm = "1";
-    homeBtn.textContent = "❓";
-    homeBtn.classList.add("confirm");
-    voice.sayKey("goHome");
-    homeConfirmTimer = setTimeout(() => {
-      homeBtn.dataset.confirm = "0";
-      homeBtn.textContent = "🏠";
-      homeBtn.classList.remove("confirm");
-    }, 3000);
-  }
-}
-homeBtn.addEventListener("click", debounce(onHomeClick, 400));
-
-// 页面切到后台时暂停 BGM，回到前台自动恢复（省电且不吵）
-document.addEventListener("visibilitychange", () => {
+});
+document.addEventListener("visibilitychange",() => {
+  previous = performance.now();
   if (document.hidden) {
-    audio.stopMusic();
-  } else if (audio.musicOn && audio.bgmConfig) {
-    audio.startMusic();
+    resetBack();
+    audio.ctx?.suspend().catch(() => {});
+  } else audio.ctx?.resume().catch(() => {});
+});
+window.addEventListener("storage",event => {
+  if (event.key === audioKey) {
+    audio.sync();
+    syncSettings();
+  } else if (event.key?.startsWith(albumKey) && event.newValue !== null) {
+    progress.sync();
+    updateAlbum();
   }
 });
 
-// 首次任意点击解锁音频 + 欢迎语音
-function unlockAudioOnce() {
-  audio.init();
-  audio.resume();
-  audio.switchBGM("menu");
-  audio.startMusic();
-  // 欢迎语（让孩子知道游戏开始了）
-  setTimeout(() => voice.sayKey("loading"), 600);
-  window.removeEventListener("pointerdown", unlockAudioOnce);
+function frame(now) {
+  requestAnimationFrame(frame);
+  const delta = Math.max(0, Math.min(.22,(now-previous)/1000));
+  previous = now;
+  if (document.hidden) return;
+  audio.update();
+  if (panel.open || park.hasAttribute("aria-busy")) return;
+  if (confirmation) {
+    if (now - confirmation < 6000) return;
+    resetBack();
+  }
+  elapsed += delta;
+  effects.frame(elapsed,delta,screen,audio.prefs.calm);
+  adventure?.update(delta);
 }
-window.addEventListener("pointerdown", unlockAudioOnce, { once: true });
 
-// ============ 初始化 ============
-buildMenu();
-makeBubbles($("menuBubbles"), 14);
-updateVolumeUI();
-
-// 后台预加载模型（静默，不阻塞）
-preloadModels().catch(() => {});
-
-// 隐藏加载页
-setTimeout(() => {
-  loadingEl.classList.add("done");
-  setTimeout(() => loadingEl.remove(), 500);
-}, 400);
+syncSettings();
+updateAlbum();
+resize();
+window.addEventListener("resize",resize);
+requestAnimationFrame(frame);

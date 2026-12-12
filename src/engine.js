@@ -1,239 +1,116 @@
-import * as THREE from "../vendor/three.module.js";
-import { updateAllParticles, clearAllParticles } from "./fx/particles.js";
+import { asset } from "./assets.js";
+import { tau } from "./math.js";
 
-export class Engine {
+export class Stage {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: false,
-      powerPreference: "high-performance",
-      stencil: false,
-    });
-    const maxDpr = window.innerWidth < 768 ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-
-    this.scene = null;
-    this.camera = null;
-
-    this.clock = new THREE.Clock();
-    this.updatables = [];
-    this.running = false;
-    this._loop = this._loop.bind(this);
-
-    this._shakeOffset = new THREE.Vector3();
-    this._shakeIntensity = 0;
-    this._shakeDuration = 0;
-    this._shakeElapsed = 0;
-
-    window.addEventListener("resize", () => this.onResize());
+    this.resize(canvas.width, canvas.height);
+    this.ready = this.connect();
   }
 
-  triggerShake(intensity = 0.3, duration = 0.3) {
-    this._shakeIntensity = intensity;
-    this._shakeDuration = duration;
-    this._shakeElapsed = 0;
+  async connect() {
+    const { canvas } = this;
+    try {
+      const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, stencil: false });
+      if (gl) {
+        canvas.addEventListener("webglcontextlost", () => { this.ready = this.fallback(); }, { once: true });
+        const debug = gl.getExtension("WEBGL_debug_renderer_info");
+        this.limited = !!debug && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+        const { Renderer } = await import("./renderer.js");
+        if (canvas !== this.canvas) return;
+        this.renderer = new Renderer(gl, this.limited);
+        this.resize(this.width, this.height);
+        return;
+      }
+    } catch {}
+    return this.fallback();
   }
 
-  _updateShake(dt) {
-    if (this._shakeElapsed >= this._shakeDuration || this._shakeIntensity === 0) {
-      this._shakeOffset.set(0, 0, 0);
+  async fallback() {
+    if (this.flat) return;
+    this.reef?.remove();
+    this.reef = null;
+    const replacement = this.canvas.cloneNode(false);
+    this.canvas.replaceWith(replacement);
+    this.canvas = replacement;
+    this.renderer = null;
+    this.flat = replacement.getContext("2d");
+    this.sheet = new Image();
+    this.sheet.src = asset("figures.webp");
+    this.resize(this.width, this.height);
+    await this.sheet.decode().catch(() => {});
+  }
+
+  resize(width, height) {
+    this.width = width;
+    this.height = height;
+    this.snapshot = null;
+    const density = Math.min(devicePixelRatio, this.limited ? 1 : 2, Math.sqrt(3000000 / (width * height)));
+    this.canvas.width = width * density;
+    this.canvas.height = height * density;
+    this.flat?.setTransform(density, 0, 0, density, 0, 0);
+  }
+
+  begin(time, world) {
+    this.renderer?.begin(time, world, this.width, this.height);
+    this.batch = this.renderer?.limited && world < 3 ? { world, fixed: [], live: [] } : null;
+    if (!this.batch && this.reef) this.reef.hidden = true;
+    if (this.flat) {
+      this.flat.clearRect(0, 0, this.width, this.height);
+      this.sprites = [];
+    }
+  }
+
+  draw(kind, type, left, top, size, options = {}) {
+    if (size < 1) return;
+    if (this.batch) {
+      const list = options.still ? this.batch.fixed : this.batch.live;
+      list.push([kind, type, left, top, size, options]);
+      if (options.peek) this.batch.front = true;
       return;
     }
-    this._shakeElapsed += dt;
-    const decay = 1 - this._shakeElapsed / this._shakeDuration;
-    const i = this._shakeIntensity * decay;
-    this._shakeOffset.set(
-      (Math.random() - 0.5) * i * 2,
-      (Math.random() - 0.5) * i * 2,
-      (Math.random() - 0.5) * i * 2,
-    );
+    if (this.renderer) return this.renderer.draw(kind, type, left, top, size, options);
+    if (!this.sheet?.naturalWidth) return;
+    const { yaw = 0, roll = 0, power = 0, flip = false, layer = top } = options;
+    const index = kind === "dino" ? type * 8 + (Math.round(8 * yaw / tau) % 8 + 8) % 8 :
+      kind === "spot" ? 24 + type : kind === "buddy" ? 30 + type : 33;
+    const origin = kind === "spot" ? .62 : kind === "dino" ? .84 : 0;
+    const scale = size * 2.4 * (kind === "spot" ? 1 - power * .5 : 1);
+    this.sprites.push({ index, left, top, scale, origin, roll, flip, layer });
   }
 
-  onResize() {
-    if (!this.camera) return;
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-  }
-
-  newScene({ bg = 0x0a3d62, fog = null, cameraPos = [0, 3, 12], fov = 50 } = {}) {
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(bg);
-    if (fog) {
-      this.scene.fog = new THREE.FogExp2(fog.color, fog.density);
-    }
-    this.camera = new THREE.PerspectiveCamera(
-      fov,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      200
-    );
-    this.camera.position.set(...cameraPos);
-    this.camera.lookAt(0, 0, 0);
-    this.updatables = [];
-    this._cleanCamPos = new THREE.Vector3(...cameraPos);
-    this._shakeOffset.set(0, 0, 0);
-    this._shakeIntensity = 0;
-    return { scene: this.scene, camera: this.camera };
-  }
-
-  // 添加每帧更新的对象（有 update(dt) 方法）
-  addUpdatable(obj) {
-    this.updatables.push(obj);
-    return obj;
-  }
-  removeUpdatable(obj) {
-    const i = this.updatables.indexOf(obj);
-    if (i >= 0) this.updatables.splice(i, 1);
-  }
-  clearUpdatables() {
-    this.updatables = [];
-  }
-
-  clearScene() {
-    if (!this.scene) return;
-    this.scene.traverse((obj) => {
-      // 共享缓存资源由全局工厂统一管理，切场景时不能销毁
-      if (obj.geometry && !obj.geometry.userData._cached && !obj.geometry.userData._disposed) {
-        obj.geometry.dispose();
-        obj.geometry.userData._disposed = true;
-      }
-      if (obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (m && !m.userData._cached && !m.userData._disposed) {
-            m.dispose();
-            m.userData._disposed = true;
-          }
+  end() {
+    if (this.batch) {
+      const { world, fixed, live, front } = this.batch;
+      if (fixed.length) {
+        const key = JSON.stringify([world, fixed]);
+        if (key !== this.snapshot) {
+          const reef = this.reef ??= this.canvas.cloneNode(false);
+          reef.id = "reef";
+          reef.width = this.canvas.width;
+          reef.height = this.canvas.height;
+          for (const part of fixed) this.renderer.draw(...part);
+          reef.getContext("2d").drawImage(this.canvas, 0, 0);
+          this.renderer.clear();
+          this.snapshot = key;
         }
+        if (front && this.canvas.nextSibling !== this.reef) this.canvas.after(this.reef);
+        if (!front && this.canvas.previousSibling !== this.reef) this.canvas.before(this.reef);
       }
-    });
-    this.scene = null;
-    this.camera = null;
-    this.updatables = [];
-    this._cleanCamPos = null;
-    this._shakeOffset.set(0, 0, 0);
-    this._shakeIntensity = 0;
-    clearAllParticles();
-  }
-
-  start() {
-    if (this.running) return;
-    this.running = true;
-    this.clock.start();
-    requestAnimationFrame(this._loop);
-  }
-
-  stop() {
-    this.running = false;
-  }
-
-  _loop() {
-    if (!this.running) return;
-    const dt = Math.min(this.clock.getDelta(), 0.05);
-    for (const u of this.updatables) {
-      if (u.update) u.update(dt, this.clock.elapsedTime);
+      if (this.reef) this.reef.hidden = !fixed.length;
+      for (const part of live) this.renderer.draw(...part);
     }
-    updateAllParticles(dt);
-    if (this.scene && this.camera) {
-      this.camera.position.copy(this._cleanCamPos);
-      this._updateShake(dt);
-      this.camera.position.add(this._shakeOffset);
-      this.renderer.render(this.scene, this.camera);
+    if (!this.flat) return;
+    const dimension = this.sheet.width / 6;
+    this.sprites.sort((first, second) => first.layer - second.layer);
+    for (const { index, left, top, scale, origin, roll, flip } of this.sprites) {
+      this.flat.save();
+      this.flat.translate(left, top);
+      this.flat.rotate(-roll);
+      if (flip) this.flat.scale(-1, 1);
+      this.flat.drawImage(this.sheet, index % 6 * dimension, Math.floor(index / 6) * dimension, dimension, dimension,
+        -scale / 2, -scale / 2 - origin * scale / 2.4, scale, scale);
+      this.flat.restore();
     }
-    requestAnimationFrame(this._loop);
   }
-
-  // 射线点击检测（鼠标 -> 命中的物体列表）
-  raycast(event, objects) {
-    if (!this.camera) return [];
-    const rect = this.canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
-    return ray.intersectObjects(objects, true);
-  }
-}
-
-// ============ 共享材质工厂 ============
-const matCache = new Map();
-const MAT_CACHE_MAX = 160;
-export function mat(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
-  if (matCache.has(key)) return matCache.get(key);
-  const m = new THREE.MeshStandardMaterial({
-    color,
-    roughness: opts.roughness ?? 0.6,
-    metalness: opts.metalness ?? 0.0,
-    flatShading: opts.flatShading ?? true,
-    transparent: opts.transparent ?? false,
-    opacity: opts.opacity ?? 1.0,
-    emissive: opts.emissive ?? 0x000000,
-    emissiveIntensity: opts.emissiveIntensity ?? 1,
-  });
-  m.userData._cached = true;
-  if (matCache.size >= MAT_CACHE_MAX) {
-    const oldestKey = matCache.keys().next().value;
-    const oldest = matCache.get(oldestKey);
-    if (oldest) oldest.userData._cached = false;
-    matCache.delete(oldestKey);
-  }
-  matCache.set(key, m);
-  return m;
-}
-
-// 不缓存的材质（用于动态颜色/透明度变化）
-export function freshMat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness: opts.roughness ?? 0.6,
-    metalness: opts.metalness ?? 0.0,
-    flatShading: opts.flatShading ?? true,
-    transparent: opts.transparent ?? false,
-    opacity: opts.opacity ?? 1.0,
-    emissive: opts.emissive ?? 0x000000,
-    emissiveIntensity: opts.emissiveIntensity ?? 1,
-  });
-}
-
-// ============ 共享几何体工厂（也缓存） ============
-const geoCache = new Map();
-const GEO_CACHE_MAX = 256;
-export function geo(type, ...args) {
-  const key = type + JSON.stringify(args);
-  if (geoCache.has(key)) return geoCache.get(key);
-  let g;
-  switch (type) {
-    case "box": g = new THREE.BoxGeometry(...args); break;
-    case "sphere": g = new THREE.SphereGeometry(...args); break;
-    case "cone": g = new THREE.ConeGeometry(...args); break;
-    case "cyl": g = new THREE.CylinderGeometry(...args); break;
-    case "torus": g = new THREE.TorusGeometry(...args); break;
-    case "plane": g = new THREE.PlaneGeometry(...args); break;
-    case "ico": g = new THREE.IcosahedronGeometry(...args); break;
-    default: throw new Error("unknown geo " + type);
-  }
-  g.userData._cached = true;
-  if (geoCache.size >= GEO_CACHE_MAX) {
-    const oldestKey = geoCache.keys().next().value;
-    const oldest = geoCache.get(oldestKey);
-    if (oldest) oldest.userData._cached = false;
-    geoCache.delete(oldestKey);
-  }
-  geoCache.set(key, g);
-  return g;
-}
-
-// 创建一个 mesh 并设置位置
-export function mesh(geo, mat, pos = [0, 0, 0]) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(...pos);
-  return m;
 }

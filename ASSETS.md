@@ -1,38 +1,31 @@
-# 资产说明 📦
+# 素材与制作记录
 
-本项目已全面转向 **Three.js 程序化建模**，不再依赖任何外部 3D 模型文件（GLB/GLTF）。
+## 游戏画面
 
-## 当前 3D 资产
+封面和远景是专为本作生成的静态插画。游玩中的恐龙、海洋伙伴、藏身处、眩晕星星由 `src/` 的几何体与关节实时绘制。粒子、光晕、水泡和发光舞台由 Canvas 绘制。`assets/figures.webp` 是从本项目的 3D 模型渲染的备用图集，按行依次放置三种恐龙各八个方向、六个藏身处、三种海洋伙伴和星星光环。`docs/` 是浏览器实机截图。
 
-所有角色、场景装饰均在运行时由 Three.js 几何体实时构建：
+### 插画提示词
 
-### 恐龙（`src/dinos/`）
-- 三角龙 `triceratops.js`
-- 翼龙 `pteranodon.js`
-- 宝龙 / 蛇颈龙 `baolong.js`
-- 霸王龙 / 剑龙 / 迷惑龙 / 迅猛龙 / 副栉龙 `moreDinos.js`
+下列为内置 ImageGen 实际使用的提示词要点。所有插画分别生成，使用本地 WebP 编码。竖屏、关卡和贴纸以横屏封面为角色参考。所有图片均要求原创、无水印，除标题字标外画面不含文字或界面。
 
-### 海洋生物（`src/creatures/`）
-- 管水母 `siphonophore.js`
-- 电鳗 `eel.js`
-- 单条小鱼 `singleFish.js`
-- 小鱼群 `fishSchool.js`
+| 资源 | 构图与提示 |
+| --- | --- |
+| `assets/tide.webp` | 16∶9 横版游戏主视觉，家庭动画长片质感的立体海底珊瑚礁。左边是戴金色潜水镜的薄荷绿宝龙，右边是橘色三角龙，右上方是紫色小翼龙。中央四成留给标题与按钮，水面折射、沙地、彩色珊瑚、气泡和条纹小鱼。 |
+| `assets/tide-tall.webp` | 以横屏原图重排为 9∶16，保留三只角色的脸和服装。上部留出蓝色水域与散射阳光，恐龙集中在中下方，下方沙地留出按钮位置。 |
+| `assets/title.webp` | 透明背景、两行中文立体字「恐龙」「海底乐园」。上行金黄橘色，下行珍珠白到碧绿，深蓝挤出与象牙白外缘，微笑海星、水滴、粉珊瑚、扇贝。 |
+| `assets/lagoon.webp` | 阳光穿透的珊瑚浅滩，远处蓝色礁石拱门与鱼群，彩色珊瑚围在边缘，画面下方约六成是开阔浅色细沙和水波光斑。 |
+| `assets/moon.webp` | 紫蓝深海水母花园，透亮水母像灯笼，珊瑚拱门和莹粉海花在两侧，中央留出淡蓝沙地，气氛安静温暖。 |
+| `assets/wreck.webp` | 翡翠色海水、金色斜射光，背景左侧是有灯笼的木帆船，右侧是爬满海草的石柱遗迹，前景开阔，边缘有水晶和扇珊瑚。 |
+| `assets/palace.webp` | 正中开阔的蔚蓝水域，阳光从左上方射入，远处是贝壳宫殿、廊桥和星点灯光，珊瑚与海草在边缘构成景深。 |
+| `assets/portals.webp` | 三列两行正方形构图，角色保持封面造型。水母与翼龙、电鳗与三角龙、小丑鱼与宝龙、牵手舞、晕乎乎的三角龙、海星贴纸册。主体置于每格中心以便圆形裁切。 |
+| `assets/friends.webp` | 透明的三列三行贴纸图集，白色模切轮廓。首行三只恐龙头像，第二行粉红水母、金电鳗、小丑鱼，末行三只恐龙拥抱、晕乎乎的三角龙、紫色贴纸册。 |
 
-### 场景装饰
-- 珊瑚、岩石、海葵、沉船、海草、贝壳、气泡等，全部由 `src/games/*` 与 `src/fx/*` 中的 Three.js 几何体构建。
+## 声音
 
-## 第三方库
+`assets/voice/` 包含 20 段普通话合成旁白。制作时在本机通过 sherpa-onnx 和 MeloTTS 中文模型 `vits-melo-tts-zh_en` 合成，再以 FFmpeg 编码为单声道 MP3。游戏包不含语音模型、推理工具或远程语音服务。音乐、点击声、庆祝旋律和恐龙叫声由 `src/audio.js` 在游戏中合成。
 
-- **three.js**（MIT）：核心 3D 渲染库，本地化在 `vendor/three.module.js`
-- `vendor/BufferGeometryUtils.js`：Three.js 官方辅助工具（MIT）
-- `vendor/GLTFLoader.js` 与 `vendor/models/` 已随旧版 GLB 建模一并移除，不再需要
+## 第三方文件
 
-## 自研资产
-
-- 所有程序化 3D 模型代码（MIT）
-- 所有音效与音乐（WebAudio 程序化合成，零音频文件）
-- 所有 UI 与游戏逻辑
-
----
-
-如发现任何版权标注错误，欢迎提 issue 指出。
+- `vendor/geometry.js` 由 `npm run geometry` 从锁定的 Three.js 0.160.1 源码和 `BufferGeometryUtils` 生成，保留程序化造型、矩阵与几何合并所需代码，许可见 `vendor/three-LICENSE.txt`。绘制流程由 `src/renderer.js` 管理。更新依赖后需重新生成并运行验收。
+- `assets/park.woff2` 是 Noto Sans CJK SC Black 的界面用字子集，遵循 SIL Open Font License 1.1，发行包内的版权与许可文本见 `assets/font-LICENSE.txt`。新增中文按钮或提示时应重新生成字形子集。
+- `scripts/build.mjs` 打包时将项目许可、Three.js 许可和字体许可一并嵌入离线文件。线上包的版本目录也包含 `LICENSE.txt`。esbuild 只在构建时使用。

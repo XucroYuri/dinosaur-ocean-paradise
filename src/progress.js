@@ -1,58 +1,61 @@
-// 幼儿激励系统：贴纸收集 + 游戏进度记录
-// 每次第一次完成一个小游戏，就会获得一张“贴纸”，在主菜单的贴纸栏展示。
-// 数据保存在 localStorage，刷新页面也不会丢失。
+export const games = [
+  { id: "hideDeep1", name: "水母捉迷藏", sea: "moon", props: [2, 0, 5, 3] },
+  { id: "hideDeep2", name: "电鳗捉迷藏", sea: "wreck", props: [4, 1, 2, 0, 3] },
+  { id: "hideShallow", name: "小鱼捉迷藏", sea: "lagoon", props: [0, 4, 5, 2, 3, 1] },
+  { id: "spinRing", name: "手拉手转圈", sea: "palace", track: "ring" },
+  { id: "spinDizzy", name: "转到晕乎乎", sea: "moon", track: "dizzy" }
+];
+export const parade = { id: "parade", name: "星星巡游", sea: "palace" };
+export const albumKey = "dinoParadiseProgress";
+export const audioKey = "dinoAudio";
 
-const STORAGE_KEY = "dinoParadiseProgress";
-
-function load() {
+export function readRecord(key) {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-  } catch {
-    return {};
-  }
+    const value = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch {}
+  return null;
 }
 
-function save(data) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // 隐私模式或存储不可用时静默失败，不影响游戏
-  }
+export function saveChanges(key, changes) {
+  const record = readRecord(key);
+  if (!record) return;
+  try { localStorage.setItem(key, JSON.stringify({ ...record, ...changes })); } catch {}
 }
 
 class Progress {
   constructor() {
-    this.data = load();
-    this.onUnlock = null; // 回调：function(gameId) => void
+    this.earned = new Set();
+    this.sync();
   }
 
-  // 当前是否已经获得某游戏的贴纸
-  hasUnlocked(gameId) {
-    return this.data[gameId] === true;
+  sync() {
+    const record = readRecord(albumKey);
+    const missing = {};
+    for (const { id } of games) {
+      if (record?.[id] === true) this.earned.add(id);
+      else {
+        try {
+          if (localStorage.getItem(`${albumKey}.${id}`) === "true") this.earned.add(id);
+        } catch {}
+        if (this.earned.has(id)) missing[id] = true;
+      }
+    }
+    if (record && Object.keys(missing).length) saveChanges(albumKey, missing);
   }
 
-  // 解锁贴纸；如果是第一次解锁返回 true
-  unlock(gameId) {
-    if (this.hasUnlocked(gameId)) return false;
-    this.data[gameId] = true;
-    save(this.data);
-    if (this.onUnlock) this.onUnlock(gameId);
+  hasUnlocked(id) {
+    return this.earned.has(id);
+  }
+
+  unlock(id) {
+    if (!games.some(game => game.id === id)) return false;
+    this.sync();
+    if (this.earned.has(id)) return false;
+    this.earned.add(id);
+    try { localStorage.setItem(`${albumKey}.${id}`, "true"); } catch {}
+    saveChanges(albumKey, { [id]: true });
     return true;
-  }
-
-  // 已解锁数量
-  unlockedCount() {
-    return Object.keys(this.data).filter((k) => this.data[k]).length;
-  }
-
-  // 总游戏数（由外部传入）
-  totalCount() {
-    return 5;
-  }
-
-  reset() {
-    this.data = {};
-    save(this.data);
   }
 }
 

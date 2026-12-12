@@ -1,64 +1,87 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="icon" href="favicon.svg" />
-  <title>恐龙海底乐园 🐚 Dinosaur Ocean Paradise</title>
-  <meta name="description" content="恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏。5 个小游戏、语音引导、幼儿无障碍设计。A 3D underwater dinosaur hide-and-seek game for toddlers, built with three.js." />
-  <meta name="keywords" content="恐龙,游戏,儿童,幼儿,three.js,捉迷藏,海底,dinosaur,kids,toddler,game,hide and seek" />
-  <meta name="author" content="XucroYuri & 然然" />
-  <meta name="theme-color" content="#0a3d62" />
-
-  <!-- Open Graph / 社交分享 -->
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="恐龙海底乐园 Dinosaur Ocean Paradise" />
-  <meta property="og:description" content="给 3-4 岁小朋友的 3D 海底恐龙游戏，然然用 vibe coding 和爸爸一起做。5 个小游戏、语音引导、幼儿无障碍设计。" />
-  <meta property="og:locale" content="zh_CN" />
-  <meta property="og:locale:alternate" content="en_US" />
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="恐龙海底乐园 Dinosaur Ocean Paradise" />
-  <meta name="twitter:description" content="给 3-4 岁小朋友的 3D 海底恐龙游戏，幼儿无障碍设计。" />
-
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#008ed2">
+  <title>恐龙海底乐园 · 然然的海洋冒险</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="preload" href="assets/title.webp" as="image">
+  <link rel="preload" href="assets/park.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/main.js"></script>
 </head>
 <body>
-  <!-- 主菜单（绘本封面） -->
-  <div id="menu" class="screen menu-screen">
-    <div class="bubbles" id="menuBubbles"></div>
-    <h1 class="title">恐龙海底乐园</h1>
-    <p class="subtitle">🐚 然然的小游戏 🐚</p>
-    <div class="sticker-bar" id="stickerBar" aria-label="贴纸收集进度"></div>
-    <div class="menu-grid" id="menuGrid">
-      <!-- 按钮由 main.js 注入 -->
-    </div>
-    <!-- 音量控制（简化为开关，孩子无法调到0静音） -->
-    <div class="volume-panel" id="volumePanel">
-      <button class="vol-toggle" id="musicOnBtn" title="背景音乐">🎵</button>
-      <button class="vol-toggle" id="sfxOnBtn" title="音效">🔊</button>
-      <button class="vol-toggle" id="voiceOnBtn" title="语音旁白">🗣️</button>
-    </div>
-  </div>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="play" viewBox="0 0 48 48"><path d="M10 9Q10 2 17 5L41 20Q47 24 41 28L17 43Q10 46 10 39Z"/></symbol>
+    <symbol id="volume" viewBox="0 0 48 48"><path d="M6 15h6L22 6q5-4 5 2v32q0 6-5 2L12 33H6q-4 0-4-4V19q0-4 4-4Z"/><path class="line" d="M33 16q6 8 0 16m6-23q12 15 0 30"/></symbol>
+    <symbol id="muted" viewBox="0 0 48 48"><path d="M5 15h6L21 6q5-4 5 2v32q0 6-5 2L11 33H5q-4 0-4-4V19q0-4 4-4Z"/><path class="line" d="m33 18 11 12m-11 0 11-12"/></symbol>
+    <symbol id="gear" viewBox="0 0 48 48">
+      <g fill-rule="evenodd">
+        <path d="M19 4q0-3 5-3t5 3l1 4 3 1 4-2q2-2 6 3t1 6l-3 3 1 3 4 2q2 1 0 7t-5 3l-3-1-3 4 1 4q1 3-5 5t-6-2l-1-3h-2l-2 3q-1 4-7 1t-4-6l1-3-3-3-4 1q-3 0-3-6t3-6l3-1 1-4-3-3q-2-2 2-6t6-2l3 3 4-2ZM24 15a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+      </g>
+    </symbol>
+    <symbol id="home" viewBox="0 0 48 48"><path d="M3 20 20 5q4-4 8 0l17 15q4 5-4 6v13q0 5-5 5h-7V32q0-3-5-3t-5 3v12h-7q-5 0-5-5V26q-8-1-4-6"/></symbol>
+    <symbol id="return" viewBox="0 0 48 48"><path class="line heavy" d="M22 9 6 24l16 15M7 24h34"/></symbol>
+    <symbol id="close" viewBox="0 0 48 48"><path class="line heavy" d="m11 11 26 26m0-26L11 37"/></symbol>
+    <symbol id="loop" viewBox="0 0 48 48"><path class="line" d="M40 23a16.5 16.5 0 1 1-5-11"/><path d="m40 4-17 9 18 6Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
+    <symbol id="star" viewBox="0 0 48 48"><path d="M20 5Q24-1 28 5l5 10 11 2q6 2 1 7l-8 8 1.5 10q0 6-6 3L24 40l-9 5q-6 3-6-3l2-10-8-8q-5-5 1-7l11-2Z"/></symbol>
+    <symbol id="spin" viewBox="0 0 48 48"><path class="line" d="M14 36C-5 30 2 14 24 14s29 16 9 22"/><path d="m35 25-13 13 18 4ZM15 3l-10 17 19-4Z"/></symbol>
+    <symbol id="stop" viewBox="0 0 48 48"><rect x="8" y="8" width="32" height="32" rx="7"/></symbol>
+    <symbol id="hand" viewBox="0 0 64 72"><path d="M20 36V10a6 6 0 0 1 12 0v16c2-6 10-6 11 0 4-4 10-2 10 3 6-2 9 2 8 9l-3 13c-1 6-6 10-10 11H28Q16 58 6 40c-5-10 3-14 8-9l6 6Z" fill="#fff8de" stroke="#134981" stroke-width="3"/><rect x="23" y="59" width="30" height="10" rx="5" fill="#ffbb22" stroke="#134981" stroke-width="3"/></symbol>
+    <symbol id="expand" viewBox="0 0 48 48"><path class="line" d="M7 17V7h10m14 0h10v10m0 14v10H31m-14 0H7V31"/></symbol>
+  </svg>
+  <main id="park" data-screen="title">
+    <picture id="cover">
+      <source media="(max-aspect-ratio: 1/1)" srcset="assets/tide-tall.webp">
+      <img src="assets/tide.webp" fetchpriority="high" alt="">
+    </picture>
+    <div id="ocean"></div>
+    <canvas id="floor" aria-hidden="true"></canvas>
+    <canvas id="world" aria-hidden="true"></canvas>
+    <canvas id="bubbles" aria-hidden="true"></canvas>
 
-  <!-- 游戏屏幕（3D 画布 + HUD） -->
-  <div id="game" class="screen game-screen hidden">
-    <canvas id="canvas"></canvas>
-    <button class="home-btn" id="homeBtn" title="回主页">🏠</button>
-    <div class="hint" id="hint"></div>
-    <div class="emoji-burst" id="emojiBurst"></div>
-    <div class="sticker-toast hidden" id="stickerToast" aria-live="polite"></div>
-    <button class="action-btn hidden" id="actionBtn"></button>
-    <button class="roar-btn hidden" id="roarBtn" title="听恐龙叫">🦕</button>
-  </div>
-
-  <!-- 加载提示 -->
-  <div id="loading" class="loading">
-    <div class="loading-dino">🦕</div>
-    <p>恐龙们正在准备…</p>
-  </div>
-
-  <script type="module" src="src/main.js"></script>
+    <section id="title" aria-label="恐龙海底乐园">
+      <h1><img src="assets/title.webp" alt="恐龙海底乐园" fetchpriority="high"></h1>
+      <button id="start" class="sun"><svg><use href="#play"/></svg>开始游戏</button>
+    </section>
+    <section id="map" aria-labelledby="where" hidden>
+      <h2 id="where" class="lettering">去哪儿玩？</h2>
+      <div id="portals"></div>
+    </section>
+    <section id="game" aria-label="游乐场" hidden>
+      <div id="targets"></div>
+      <button id="hint" class="lettering" aria-live="polite"></button>
+      <button id="action" class="sun" hidden></button>
+      <button id="reward" hidden disabled></button>
+    </section>
+    <nav id="hud" aria-label="游戏控制">
+      <button class="orb" id="back" aria-label="返回" hidden></button>
+      <button id="book" aria-label="贴纸册">
+        <i class="sticker s8"></i>
+        <span><b>贴纸册</b><span id="count">0 / 5</span></span>
+      </button>
+      <div class="right">
+        <button class="orb" id="sound" aria-label="静音"><svg><use href="#volume"/></svg></button>
+        <button class="orb" id="settings" aria-label="设置"><svg><use href="#gear"/></svg></button>
+      </div>
+    </nav>
+    <div id="guide" hidden aria-hidden="true"><svg><use href="#hand"/></svg></div>
+    <div id="wash"></div>
+    <dialog id="panel" aria-labelledby="panelTitle">
+      <button class="orb" id="closePanel" aria-label="关闭"><svg><use href="#close"/></svg></button>
+      <h2 id="panelTitle" class="lettering"></h2>
+      <div id="options" hidden>
+        <button data-key="musicOn">背景音乐</button>
+        <button data-key="sfxOn">游戏音效</button>
+        <button data-key="voiceOn">语音引导</button>
+        <button data-key="calm">减少动效</button>
+        <label>音量<input type="range" min="0" max="100" id="volumeSlider"></label>
+        <button id="fullscreen"><svg><use href="#expand"/></svg><span>全屏游戏</span></button>
+      </div>
+      <div id="album" hidden></div>
+      <button class="sun" id="parade" hidden><svg><use href="#star"/></svg>一起去巡游</button>
+    </dialog>
+  </main>
 </body>
 </html>

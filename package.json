@@ -1,11 +1,16 @@
 {
   "name": "dinosaur-ocean-paradise",
-  "version": "1.2.0",
-  "description": "恐龙海底乐园 — 给 3-4 岁小朋友的 three.js 3D 海底恐龙游戏，全部角色/场景均为 Three.js 程序化建模，幼儿无障碍设计。",
+  "version": "2.1.0",
+  "description": "恐龙海底乐园，和然然一起在三片海域捉迷藏、牵手转圈，收集海洋贴纸。",
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 8765",
-    "serve": "python3 -m http.server 8765"
+    "start": "python3 -m http.server ${PORT:-8766} --bind 127.0.0.1",
+    "serve": "npm start",
+    "build": "node scripts/build.mjs",
+    "geometry": "node scripts/geometry.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "bench": "node scripts/bench.mjs",
+    "check": "npm run build && npm test && node --test tests/release.mjs"
   },
   "keywords": [
     "three-js",
@@ -26,11 +31,10 @@
     "type": "git",
     "url": "git+https://github.com/XucroYuri/dinosaur-ocean-paradise.git"
   },
-  "dependencies": {
-    "three": "^0.160.0"
-  },
-  "comments": {
-    "note": "three.js 已本地化到 vendor/ 目录，无需 npm install。dependencies 字段仅作版本声明。",
-    "run": "执行 npm start 后浏览器打开 http://localhost:8765"
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fast-check": "4.3.0",
+    "playwright-core": "1.56.1",
+    "three": "0.160.1"
   }
 }
